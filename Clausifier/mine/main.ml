@@ -3,6 +3,8 @@
 
 open Fotypes;;
 
+type Illegal;;
+
 
 let rec nnf formula = match formula with
   | True -> True
@@ -42,13 +44,24 @@ and
   | Unless(f,g) -> Until(negate g, And(negate f, nnf g))
  ;;
 
+let isUpper = function
+  | 'A' .. 'Z' -> true
+  | _ -> false
+  ;;
+
+(* checks whether a string represents a variable *)
+let isVariable str = (isUpper (str.[0]))
+   ;;
+
 let isAtom atom = match atom with
    | Atom(_) -> true
-   | _ -> false;;
+   | _ -> false
+   ;;
 
 let isLiteral literal = match literal with
    | Literal(_) -> true
-   | _ -> false;;
+   | _ -> false
+   ;;
   
 let isTemporal formula = match formula with
    | Always(_) -> true
@@ -57,6 +70,7 @@ let isTemporal formula = match formula with
    | Until(_,_) -> true
    | Unless(_,_) -> true
    | _ -> false
+   ;;
 
 let rec isTemporalFree formula = 
   if isTemporal formula
@@ -69,18 +83,21 @@ let rec isTemporalFree formula =
    | Forall(v,x)  -> isTemporalFree x
    | Exists (v,x) -> isTemporalFree x
    | _ -> true (* True/False *)
+   ;;
 
 (* not in Ocaml from RH 7.3 *)
 let rec except e =
   function
     [] -> []
   | e'::l -> if e = e' then l else e'::(except e l)
+  ;;
 
 (* exclude a list from list *)
-let rec exceptL exceptionList varList = 
+let rec exceptL exceptionList aList = 
   match exceptionList with
-  [] -> varList
-  | e'::l -> except e' (exceptL l varList)
+  [] -> aList
+  | e'::l -> except e' (exceptL l aList)
+  ;;
 
 let rec union l1 l2 =
   match l1 with
@@ -89,6 +106,7 @@ let rec union l1 l2 =
      if List.mem head l2
      then union tail l2
      else head::(union tail l2)
+  ;;
 
 (* free variables of a formula *)
 let rec freeVars formula  = 
@@ -107,6 +125,7 @@ let rec freeVars formula  =
   | Next(f) -> freeVars f
   | Until(f, g) -> union (freeVars f) (freeVars g)
   | Unless(f, g) -> union (freeVars f) (freeVars g)
+  ;;
 
 
 (* new names *)
@@ -119,6 +138,7 @@ let newLiteral varlist = Literal(Atom(newVar "V", varlist));;
 let rename proposition formula =
     assert((freeVars proposition) = (freeVars formula));
     Always(Forall(freeVars formula, Or(negate (proposition), formula)))
+   ;;
 
 
 (* Returns DSNF represented as: formula * uList * sList *eList *)
@@ -259,21 +279,42 @@ let rec string_of_formula = function
      if List.length v = 0 
      then "~"^a
      else ("~" ^ a ^ "("^ string_of_list v ^")")
+  | And(f,g) -> 
+     "("^string_of_formula f ^ " & " ^ string_of_formula g^")"
+  | Or(f,g) -> 
+     "("^string_of_formula f ^ " | " ^ string_of_formula g^")"
+  | Implies(f,g) -> 
+    "("^string_of_formula f ^ " => " ^ string_of_formula g^")"
+  | Not(f) ->  
+    "not (" ^ string_of_formula f^")"
+  | Forall(v,f) ->
+    "!" ^ string_of_list v ^"(" ^ string_of_formula f^")"
+  | Exists(v,f) ->
+    "?" ^ string_of_list v ^"(" ^ string_of_formula f^")"
+  | Always(f) ->
+    "G(" ^ string_of_formula f^")"
+  | Sometime(f) ->
+    "F(" ^ string_of_formula f^")"
+  | Next(f) ->
+    "X(" ^ string_of_formula f^")"
+  | Until(f,g) ->
+    "("^string_of_formula f ^ " U " ^ string_of_formula g^")"
+  | Unless(f,g) ->
+    "("^ string_of_formula f ^ " W " ^ string_of_formula g^")"
+  ;;
 
-  | And(f,g) -> "("^string_of_formula f ^ " & " ^ string_of_formula g^")"
-  | Or(f,g) -> "("^string_of_formula f ^ " | " ^ string_of_formula g^")"
-  | Implies(f,g) -> "("^string_of_formula f ^ " => " ^ string_of_formula g^")"
-  | Not(f) ->  "not (" ^ string_of_formula f^")"
-  | Forall(v,f) -> "!" ^ string_of_list v ^"(" ^ string_of_formula f^")"
-  | Exists(v,f) -> "?" ^ string_of_list v ^"(" ^ string_of_formula f^")"
-  | Always(f) -> "G(" ^ string_of_formula f^")"
-  | Sometime(f) -> "F(" ^ string_of_formula f^")"
-  | Next(f) -> "X(" ^ string_of_formula f^")"
-  | Until(f,g) ->  "("^string_of_formula f ^ " U " ^ string_of_formula g^")"
-  | Unless(f,g) -> "("^ string_of_formula f ^ " W " ^ string_of_formula g^")"
 
-
-
+let rec toList = function
+  | True -> [True]
+  | False -> [False]
+  | Literal(l) -> [Literal(l)]
+  | And(f,g) -> AndL((toList f)::(toList g))
+  | Or(f,g) -> OrL((toList f)::(toList g))
+  | _ -> raise Illegal; (* Return any nonsence *) []
+  ;;
+   
+let rec preCNF = function
+  | 
 
 let a = Atom("P",["x"]);;
 let l = Literal(a);;

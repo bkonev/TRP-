@@ -1,6 +1,16 @@
 /* This code derives from a GPL'ed code and so is GPL'ed */
 %{
 open Fotypes;;
+
+let isUpper = function
+  | 'A' .. 'Z' -> true
+  | _ -> false
+  ;;
+
+(* checks whether a string represents a variable *)
+let isVariable str = (isUpper (str.[0]))
+   ;;
+
 %}
 
 %token TOK_EOF
@@ -75,6 +85,13 @@ boundvars: TOK_LBRACKET varlist TOK_RBRACKET
           
 varlist: TOK_IDENT
            {
+	       if not (isVariable $1)
+	       then
+	         (print_string ($1^ " is not a uppercase\n"); 
+		 raise Parsing.Parse_error; 
+		 (* any string *)
+		 ["nonesense"])
+	       else
 	       [$1]
            }
        | TOK_IDENT TOK_COMMA varlist
