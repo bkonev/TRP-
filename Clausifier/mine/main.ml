@@ -33,9 +33,11 @@ let anonfun astring = Arg.usage args_spec usage_spec; exit 0;;
 (* main function *)
 let _ =
   try
+    (*print_string ( Filename.basename Sys.argv.(0) );*)
     Arg.parse args_spec anonfun usage_spec ;
     let lexbuf = Lexing.from_channel !inx in
       let result = Foyacc.start Folex.lexer lexbuf in
+        let constList = constsOf result in
         if !verbose=true then begin
 	   output_string !outx ("Input: " ^ string_of_formula result^"\n")
 	   end;
@@ -64,7 +66,7 @@ let _ =
 	let skolemisedIP = eliminateQ iP 
 	and skolemisedUP = eliminateQl uP
 	and skolemisedSP = eliminateQl sP
-	and skolemisedEP = eliminateQl eP
+	and skolemisedEP = if !fo then (eliminateQl (flood eP constList)) else (eliminateQl eP)
 	in
 	(* FO transformations *)
 	let processedIP = if !fo then (processFOconstants skolemisedIP) else skolemisedIP

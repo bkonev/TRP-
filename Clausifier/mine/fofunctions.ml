@@ -5,6 +5,7 @@ exception Illegal1;;
 exception Illegal2;;
 exception Illegal3;;
 exception Illegal4;;
+exception Illegal5;;
 exception NonMonodic;;
 
 
@@ -708,8 +709,10 @@ and cold = Constant(constantName)
 in 
 subst form cold cnew ;;
 
-let rec processFOconstantsAux form constantList = match constantList with
-    | head::tail ->let newf = (processFOconstant form head) in processFOconstantsAux newf tail
+let rec processFOconstantsAux form constantList = 
+match constantList with
+    | head::tail ->let newf = (processFOconstant form head) in 
+        processFOconstantsAux newf tail
     | [] -> form
     ;;
 
@@ -723,6 +726,21 @@ let rec processFOconstantsl = function
     | head::tail -> (processFOconstants head)::(processFOconstantsl tail)
     | [] -> []
 
+(* Constant flooding *)
+
+let rec flood formList constList = match formList with
+    | head::tail -> [head]@(floodAux head constList)@(flood tail constList)
+    | [] -> []
+and 
+    floodAux form constList = match constList with
+    | head::tail -> (floodAux2 form head)@(floodAux form tail)
+    | [] -> []
+and 
+    floodAux2 form const = match form with
+    | Always(Or(_,_)) ->  []
+    | Always(Forall(v, f)) ->  assert (List.length v = 1); [Always(subst f ( var2arg (List.hd v) ) (Constant(const)))]
+    | _ -> raise Illegal5
+    ;;
 
 (* clause to string *)
 let rec string_of_clause = function

@@ -27,7 +27,7 @@ let error buf callerID =
 	raise Parsing.Parse_error
 }
 
-let spaces = [ ' ' '\t']
+let spaces = [ ' ' '\t' '\r']
 let ident = ['a'-'z' 'A'-'Z']['a'-'z' 'A'-'Z' '0'-'9' '_' ]*
 
 rule lexer = parse
