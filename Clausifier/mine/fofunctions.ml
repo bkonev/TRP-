@@ -186,7 +186,7 @@ let rec isDisjunctive form =
    if (isLiteral form ) then true
    else match form with
    | True -> true
-   | False -> false
+   | False -> true
    | Or(f, g) when ((isDisjunctive f) && (isDisjunctive g))
       -> true
    | Forall(v,x) -> isDisjunctive x
@@ -347,6 +347,14 @@ let rec elementarySimplify = function
  	False
     | Always(True) -> debug "8 "; 
  	True
+    | Forall(_, True) -> debug "75"; 
+        True
+    | Forall(_, False) -> debug "76";
+        False
+    | Exists(_, True) -> debug "77";
+        True
+    | Exists(_, False) -> debug "78";
+        False
     (*| Sometime(Next(f)) -> debug " "; 
  Next(Sometime(f)) -- same number of clauses*)
     | Sometime(Sometime(f)) -> debug "9 "; 
