@@ -40,6 +40,8 @@ let _ =
 	  output_string !outx "In NNF: ";
           output_string !outx (string_of_formula inNNF); print_newline();
 	end;
+	let simplified = simplify inNNF in
+	output_string !outx ("simplified: " ^ string_of_formula simplified ^"\n");
 	let (iP,uP,sP,eP) = dsnf inNNF in
         if !verbose then begin
 	output_string !outx "iP = {";

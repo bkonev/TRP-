@@ -156,6 +156,17 @@ let newSkolem () = newVar "skolem";;
 let newLiteral varlist = Literal(Atom(newVar "V", (varl2argl varlist)));;
 
 
+(* A list to keep all renamed formulas *)
+let seenList = ref (List.tl [(True,True)]);;
+
+(* already seen, get the name *)
+let isSeen (form:formula) = List.mem_assoc form !seenList;;
+
+(* set the name (when rename) *)
+let setSeen (form:formula) (name:formula) = seenList := (form, name)::!seenList;;
+
+let getSeen (form:formula) = List.assoc form !seenList
+
 (* returns the formula representing the result of renaming formula with *)
 (* proposition: \always\forall (proposition => formula) *)
 let rename proposition formula =
@@ -173,11 +184,14 @@ let rename proposition formula =
 (*                                                             *)
 (* ASSUME that formula is in NNF                               *)
 
-let rec dsnf formula =
-  if isTemporalFree formula
-  then (formula,[],[],[])
+let rec dsnf form =
+  if isTemporalFree form
+  then (form,[],[],[])
   else
-  match formula with
+  if (isSeen form)
+  then (getSeen form,[],[],[])
+  else
+  match form with
    (* booleans go first *)
    | Not x  -> 
        let (iP,uP,sP,eP) = dsnf x 
@@ -205,7 +219,8 @@ let rec dsnf formula =
    | Always(f) -> 
        let newP = newLiteral (freeVars f)
         and (iP,uP,sP,eP) = dsnf f  
-       in (newP, 
+       in setSeen (Always(f)) newP ; 
+       (newP, 
          (rename newP iP)::uP,
 	 (rename newP (Next(newP)))::sP,
 	 eP
@@ -214,7 +229,8 @@ let rec dsnf formula =
        let newP = newLiteral (freeVars f)
        and newQ = newLiteral (freeVars f)
         and (iP,uP,sP,eP) = dsnf f  
-       in (newP, 
+       in setSeen (Next (f)) newP ;
+       (newP, 
           (rename newQ iP)::uP,
 	  (rename newP (Next(newQ)))::sP,
 	  eP
@@ -223,7 +239,8 @@ let rec dsnf formula =
        let newP = newLiteral (freeVars f)
        and newQ = newLiteral (freeVars f)
         and (iP,uP,sP,eP) = dsnf f  
-       in (newP, 
+       in setSeen (Sometime(f)) newP ;
+       (newP, 
           (rename newQ iP)::uP,
           sP,
 	  (rename newP (Sometime(newQ)))::eP
@@ -248,7 +265,8 @@ let rec dsnf formula =
          and newQ = newLiteral (freeVars (Until(f,g)))
          and (iP1,uP1,sP1,eP1) = dsnf f  
          and (iP2,uP2,sP2,eP2) = dsnf g  
-         in (newP, 
+         in setSeen (Until(f,g)) newP ;
+	 (newP, 
 	   (
 	     (rename newP (Or(f,g)))::
 	     (rename newP (Or(g,newQ)))::[]
@@ -279,7 +297,8 @@ let rec dsnf formula =
          and newQ = newLiteral (freeVars (Unless(f,g)))
          and (iP1,uP1,sP1,eP1) = dsnf f  
          and (iP2,uP2,sP2,eP2) = dsnf g  
-         in (newP, 
+         in setSeen (Unless(f,g)) newP ;
+	 (newP, 
 	   (
 	     (rename newP (Or(f,g)))::
 	     (rename newP (Or(g,newQ)))::[]
@@ -357,10 +376,88 @@ let rec eliminateQl = function
     | [] -> []
     ;;
 
+(* Formula simplification (by Janssen) *)
+let rec simplify = function
+    | Not(False) -> True
+    | Not(True)   -> False
+    | Next(False) -> False
+    | Next(True)  -> True
+    | Sometime(False) -> False
+    | Sometime(True) -> True
+    | Always(False) -> False
+    | Always(True) -> True
+    | Sometime(Next(f)) -> Next(Sometime(simplify f))
+    | Sometime(Sometime(f)) -> Sometime(simplify f)
+    | Sometime(Always(Sometime(f))) -> Always(Sometime(simplify f))
+    | Sometime(Until(f,g)) -> Sometime(simplify g)
+    | Always(Next(f)) -> Next(Always(simplify f))
+    | Always(Always(f)) -> Always(simplify f)
+    | Always(Sometime(Always(f))) -> Sometime(Always(simplify f))
+    | Always(Until(f,g)) -> Always(Or((simplify f), (simplify g)))
+    (* *)
+    | Until(False, f) -> simplify f
+    | Until(f, False) -> False
+    | Until(True, f) -> Sometime(simplify f)
+    | Until(f, True) -> True
+    | Until(Next(f), Next(g)) -> Next(Until((simplify f), (simplify g)))
+    | Until(f, Sometime(g)) -> Sometime(simplify g)
+    | Until(p, Not(q)) when p=q -> Sometime(Not(simplify p))
+    | Until(f,g) when f=g -> simplify f
+    | Unless(False, f) -> simplify f
+    | Unless(f, False) -> Always(simplify f)
+    | Unless(True, f) -> True
+    | Unless(f, True) -> True
+    | Unless(Next(f), Next(g)) -> Next(Unless((simplify f), (simplify g)))
+    (* Correct? *)
+    | Unless(Always(f), g) -> Or((Always(simplify f)), ((simplify g)))
+    | Unless(p, Not(q)) when p=q -> True
+    | Unless(Not(p), q) when p=q -> True
+    | Unless(f,g) when f=g -> simplify f
+    (* *)
+    | And(False, f) -> False
+    | And(True, f) -> simplify f
+    | And(f, False) -> False
+    | And(f, True) -> simplify f
+    | And(Next(f), Next(g)) -> Next(And((simplify f), (simplify g)))
+    | And(Always(f), Always(g)) -> Always(And((simplify f), (simplify g)))
+    | And(p, q) when p=q -> simplify p
+    | And(Not(p), Not(q)) when p=q -> Not(p)
+    | And(Not(p), q) when p=q -> False
+    | And(p, Not(q)) when p=q -> False
+    | And(f, g) when f=g -> simplify f
+    | Or(False, f) -> simplify f
+    | Or(True, f) -> True
+    | Or(f, False) -> simplify f
+    | Or(f, True) -> True
+    | Or(Next(f), Next(g)) -> Next(Or((simplify f),(simplify g)))
+    | Or(Sometime(f), Sometime(g)) -> Sometime(Or((simplify f), (simplify g)))
+    | Or(p, q) when p=q -> simplify p
+    | Or(Not(p), Not(q)) when p=q -> simplify p
+    | Or(Not(p), q) when p=q -> True
+    | Or(p, Not(q)) when p=q -> True
+    | Or(f, g) when f=g -> simplify f
+    (* recursion *)
+    | And(f,g) -> And((simplify f),(simplify g))
+    | Or(f,g) -> Or((simplify f),(simplify g))
+    | Implies(f,g) -> Implies((simplify f),(simplify g))
+    | Not(f) -> Not(simplify f)
+    | Forall(v, f) -> Forall(v, (simplify f))
+    | Exists(v, f) -> Exists(v, (simplify f))
+    | Always(f) -> Always(simplify f)
+    | Sometime(f) -> Sometime(simplify f)
+    | Next(f) -> Next(simplify f)
+    | Until(f,g) -> Until((simplify f),(simplify g))
+    | Unless(f,g) -> Unless((simplify f),(simplify g))
+    (* constants True/False*)
+    | x -> x
+    ;;
+
 (* conjective normal form *)
 let rec cnf = function
     | Or(f,g)  -> cnfAux (Or(cnf f, cnf g))
     | And(f,g) -> And(cnf f, cnf g)
+    (* a hack -- Always can only be the leading connective *)
+    | Always(f) -> Always(cnf f)
     | x -> x
 and cnfAux = function
     | Or(f, And(g,h)) -> And(cnfAux (Or(f, g)), cnfAux (Or(f, h)))
