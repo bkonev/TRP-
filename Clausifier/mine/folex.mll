@@ -1,4 +1,6 @@
-(* This code derives from a GPL'ed code and so is GPL'ed *)
+(* This code is inspired by XML light parser, freely available from *)
+(* http://www.connettivo.net/cntdownload/ocaml/ *)
+(* Since this code is derived from a GPL'ed code, it is also GPL'ed *)
 
 {
 open Fotypes
