@@ -38,6 +38,7 @@ rule lexer = parse
   | "["             {update_pos lexbuf; TOK_LBRACKET}
   | "]"             {update_pos lexbuf; TOK_RBRACKET}
   | "~"             {update_pos lexbuf; TOK_NOT}
+  | "not"           {update_pos lexbuf; TOK_NOT}
   | "&"             {update_pos lexbuf; TOK_CONJ}
   | "|"             {update_pos lexbuf; TOK_DISJ}
   | "=>"            {update_pos lexbuf; TOK_IMPL}
@@ -47,11 +48,11 @@ rule lexer = parse
   | ","             {update_pos lexbuf; TOK_COMMA}
   | "!"             {update_pos lexbuf; TOK_FORALL}
   | "?"             {update_pos lexbuf; TOK_EXISTS}
-  | "G"             {update_pos lexbuf; TOK_ALWAYS}
-  | "F"             {update_pos lexbuf; TOK_SOMETIME}
-  | "X"             {update_pos lexbuf; TOK_NEXT}
-  | "U"             {update_pos lexbuf; TOK_UNTIL}
-  | "W"             {update_pos lexbuf; TOK_UNLESS}
+  | "always"        {update_pos lexbuf; TOK_ALWAYS}
+  | "sometime"      {update_pos lexbuf; TOK_SOMETIME}
+  | "next"          {update_pos lexbuf; TOK_NEXT}
+  | "until"         {update_pos lexbuf; TOK_UNTIL}
+  | "unless"        {update_pos lexbuf; TOK_UNLESS}
   | ident           {update_pos lexbuf; TOK_IDENT (Lexing.lexeme lexbuf)}
   | eof             {TOK_EOF}
   | _               {error lexbuf ""}

@@ -2,13 +2,13 @@
 %{
 open Fotypes;;
 
-let isUpper = function
-  | 'A' .. 'Z' -> true
-  | _ -> false
+let rec introduceVars vlist form = match vlist with
+  | head::tail -> introduceVars tail ( Fofunctions.subst form (Constant(head)) (Variable(head)) )
+  | [] -> form
   ;;
-
+  
 (* checks whether a string represents a variable *)
-let isVariable str = (isUpper (str.[0]))
+let isVariable str = (Fofunctions.isUpper (str.[0]))
    ;;
 
 %}
@@ -70,11 +70,13 @@ atom: TOK_IDENT
 
 quantified: TOK_FORALL boundvars formula %prec Quantification
               {
-	         Forall($2,$3)
+	         let f = introduceVars $2 $3 in
+	         Forall($2, f)
               }
           | TOK_EXISTS boundvars formula %prec Quantification
               {
-	         Exists($2,$3)
+	         let f = introduceVars $2 $3 in
+	         Exists($2, f)
               }
           ;
 
@@ -87,9 +89,9 @@ varlist: TOK_IDENT
            {
 	       if not (isVariable $1)
 	       then
-	         (print_string ($1^ " is not a uppercase\n"); 
+	         (print_string ($1^ " is not uppercase\n"); 
 		 raise Parsing.Parse_error; 
-		 (* any string *)
+		 (* return any string *)
 		 ["nonesense"])
 	       else
 	       [$1]
@@ -154,7 +156,6 @@ termlist: term
 
 term: TOK_IDENT
         {
-	   $1
+	   Constant($1)
         }
     ;
-
