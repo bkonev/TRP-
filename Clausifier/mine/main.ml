@@ -15,11 +15,11 @@ let outx = ref stdout;;
 let setInFilename name = inx := open_in name;;
 let setOutFilename name = outx := open_out name;;
 
-let args_spec = ("-v", Arg.Set verbose, "verbose")::
+let args_spec = ("-v", Arg.Set verbose, "Be verbose (print intermediate transformations).")::
                 ("-i", Arg.String setInFilename, 
-		  "Specify the input file. If not given, stdin is used")::
+		  "Specify the input file. If not given, stdin is used.")::
                 ("-o", Arg.String setOutFilename, 
-		  "Specify the output file. If not given, stdout is used")::
+		  "Specify the output file. If not given, stdout is used.")::
 		[];;
 
 let usage_spec = "Usage: translate [-v] [-i filename]";;
@@ -60,26 +60,28 @@ let _ =
 	let cnfedIP = cnf skolemisedIP
 	and cnfedUP = cnfl skolemisedUP
 	in 
-	let clausesIP = clausify cnfedIP in
-	let clausesUP = clausifyl cnfedUP in
-	let clausesSP = clausifyl skolemisedSP in
-	let clausesEP = clausifyl skolemisedEP in
+	let clausesIP = clausify cnfedIP 
+	and clausesUP = clausifyl cnfedUP 
+	and clausesSP = clausifyl skolemisedSP
+	and clausesEP = clausifyl skolemisedEP in
+	let preamble = "and([\n" 
+	and ending = "]).\n" in
+	let printed = ref true in
+	(* translate into strings *)
+	let icstringAux = string_of_i_clauses clausesIP 
+	and ucstringAux = string_of_u_clauses clausesUP 
+	and scstringAux = string_of_s_clauses clausesSP 
+	and ecstringAux = string_of_e_clauses clausesEP in
+	(* Add commas depending on whether the next string is empty *)
+	let icstring = if String.length ucstringAux = 0 then icstringAux
+	                                                else icstringAux ^",\n"
+	and ucstring = if String.length scstringAux = 0 then ucstringAux
+	                                                else ucstringAux ^",\n"
+	and scstring = if String.length ecstringAux = 0 then scstringAux
+	                                                else scstringAux ^",\n"
+        (* no comma after ucstring *)
+	and ecstring = ecstringAux  in
 	(* Collect strings *)
-	let preamble = "and([\n" in
-	let ending = "]).\n" in
-	let icstring = string_of_i_clauses clausesIP in
-	let ucstringAux = string_of_u_clauses clausesUP in
-	let ucstring = if (String.length ucstringAux != 0 && String.length icstring !=0)
-	   then ",\n"^ucstringAux
-	   else "" in
-	let scstringAux = string_of_s_clauses clausesSP in
-	let scstring = if (String.length scstringAux != 0 && String.length ucstring !=0)
-	   then ",\n"^scstringAux
-	   else "" in
-	let ecstringAux = string_of_e_clauses clausesEP in
-	let ecstring = if (String.length ecstringAux != 0 && String.length scstring !=0)
-	   then ",\n"^ecstringAux
-	   else "" in
 	let resultStr = preamble^icstring^ucstring^scstring^ecstring^ending^"\n" in
 	output_string !outx (resultStr); if !outx != stdout then close_out !outx
   with Parsing.Parse_error -> print_endline ("Parse error line " ^ 

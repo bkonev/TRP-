@@ -10,4 +10,4 @@ ocamlopt -c foyacc.ml
 ocamlopt -c main.ml
 
 ocamlopt -ccopt -static -o translate.static.bin fofunctions.cmx folex.cmx foyacc.cmx main.cmx 
-strip test.static.bin
+strip translate.static.bin
