@@ -1,0 +1,57 @@
+(* This code derives from a GPL'ed code and so is GPL'ed *)
+
+{
+open Fotypes
+open Foyacc (* tokens *)
+exception Eof
+
+let currentLine = ref 1
+let lineStartPos = ref 0
+let posmin = ref 0 (*position*)
+let posmax = ref 0 (*position de l'erreur*)
+
+
+let update_line lexbuf = (*change line*)
+	incr currentLine;
+	lineStartPos := Lexing.lexeme_start lexbuf (*returns the position in the input stream of the first character of the matched string*)
+
+let get = Lexing.lexeme
+
+let update_pos str =
+	posmin := (Lexing.lexeme_start str) - !lineStartPos + 1;
+	posmax := (Lexing.lexeme_end str) - !lineStartPos + 1
+
+let error buf callerID =
+        print_endline callerID;
+	update_pos buf;
+	raise Parsing.Parse_error
+}
+
+let spaces = [ ' ' '\t']
+let ident = ['a'-'z' 'A'-'Z']['a'-'z' 'A'-'Z' '0'-'9' '_' ]*
+
+rule lexer = parse
+    spaces          {update_pos lexbuf; lexer lexbuf} (* Eat up spaces/endlines *)
+  | '\n'            {update_line lexbuf; lexer lexbuf}
+  | "("             {update_pos lexbuf; TOK_LPAR}
+  | ")"             {update_pos lexbuf; TOK_RPAR}
+  | "["             {update_pos lexbuf; TOK_LBRACKET}
+  | "]"             {update_pos lexbuf; TOK_RBRACKET}
+  | "~"             {update_pos lexbuf; TOK_NOT}
+  | "&"             {update_pos lexbuf; TOK_CONJ}
+  | "|"             {update_pos lexbuf; TOK_DISJ}
+  | "=>"            {update_pos lexbuf; TOK_IMPL}
+  | "->"            {update_pos lexbuf; TOK_IMPL}
+  | "<=>"           {update_pos lexbuf; TOK_EQUIV}
+  | "<->"           {update_pos lexbuf; TOK_EQUIV}
+  | ","             {update_pos lexbuf; TOK_COMMA}
+  | "!"             {update_pos lexbuf; TOK_FORALL}
+  | "?"             {update_pos lexbuf; TOK_EXISTS}
+  | "G"             {update_pos lexbuf; TOK_ALWAYS}
+  | "F"             {update_pos lexbuf; TOK_SOMETIME}
+  | "X"             {update_pos lexbuf; TOK_NEXT}
+  | "U"             {update_pos lexbuf; TOK_UNTIL}
+  | "W"             {update_pos lexbuf; TOK_UNLESS}
+  | ident           {update_pos lexbuf; TOK_IDENT (Lexing.lexeme lexbuf)}
+  | eof             {TOK_EOF}
+  | _               {error lexbuf ""}

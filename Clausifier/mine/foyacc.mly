@@ -1,0 +1,143 @@
+/* This code derives from a GPL'ed code and so is GPL'ed */
+%{
+open Fotypes;;
+%}
+
+%token TOK_EOF
+%token <string> TOK_IDENT
+%token TOK_LPAR
+%token TOK_RPAR
+%token TOK_LBRACKET
+%token TOK_RBRACKET
+%token TOK_NOT
+%token TOK_CONJ
+%token TOK_DISJ
+%token TOK_IMPL
+%token TOK_EQUIV
+%token TOK_COMMA
+%token TOK_FORALL
+%token TOK_EXISTS
+%token TOK_ALWAYS
+%token TOK_SOMETIME
+%token TOK_NEXT
+%token TOK_UNTIL
+%token TOK_UNLESS
+
+%left TOK_EQUIV
+%left TOK_DISJ
+%left TOK_IMPL
+%left TOK_CONJ
+%left TOK_NOT Quantification
+%left TOK_ALWAYS
+%left TOK_SOMETIME
+%left TOK_NEXT
+%left TOK_UNTIL
+%left TOK_UNLESS
+%start start
+%type <Fotypes.formula> start
+
+%%
+
+start:  formula TOK_EOF
+           {
+               $1;
+           }
+
+formula: atom        {$1}
+       | quantified  {$1}
+       | connective  {$1}
+       ;
+
+atom: TOK_IDENT
+        {
+	   Literal(Atom($1,[]))
+        }
+    | TOK_IDENT TOK_LPAR termlist TOK_RPAR
+        {
+	    Literal(Atom($1,$3))
+        }
+    ;
+
+quantified: TOK_FORALL boundvars formula %prec Quantification
+              {
+	         Forall($2,$3)
+              }
+          | TOK_EXISTS boundvars formula %prec Quantification
+              {
+	         Exists($2,$3)
+              }
+          ;
+
+boundvars: TOK_LBRACKET varlist TOK_RBRACKET
+           {
+               $2
+           }
+          
+varlist: TOK_IDENT
+           {
+	       [$1]
+           }
+       | TOK_IDENT TOK_COMMA varlist
+           {
+	       $1::$3
+           }
+       ;
+        
+connective: TOK_NOT formula 
+              {
+	          Not($2)
+              }        
+          | formula TOK_CONJ formula 
+              {
+	         And($1,$3)
+              }
+          | formula TOK_DISJ formula 
+              {
+	         Or($1,$3)
+              }
+          | formula TOK_IMPL formula 
+              {
+	         Implies($1,$3)
+              }
+	  | TOK_ALWAYS formula 
+	      {
+	         Always($2)
+	      }
+	  | TOK_SOMETIME formula 
+	      {
+	         Sometime($2)
+	      }
+	  | TOK_NEXT formula 
+	      {
+	         Next($2)
+	      }
+	  | formula TOK_UNTIL formula
+	      {
+	         Until($1, $3)
+	      }
+	  | formula TOK_UNLESS formula
+	      {
+	         Unless($1, $3)
+	      }
+          | TOK_LPAR formula TOK_RPAR
+              {
+                  $2;
+              }
+          ;
+
+termlist: term 
+            {
+	       [$1]
+            }
+        | term TOK_COMMA termlist
+            {
+	       $1::$3
+            }
+        ;
+
+term: TOK_IDENT
+        {
+	   $1
+        }
+    ;
+
