@@ -11,6 +11,7 @@ let filename = ref "";;
 let inx = ref stdin;;
 let outx = ref stdout;;
 let fo = ref false;;
+let atoms = ref false;;
 
 (*let resetVerbose = verbose := false;;*)
 
@@ -21,6 +22,7 @@ let args_spec = ("-v", Arg.Set verbose, "Be verbose (print intermediate transfor
                 ("-s", Arg.Set useSimplification, "Use simplifications.")::
 		("-r", Arg.Set useFOrenaming, "Transform to CNF by renaming")::
                 (*("-fo", Arg.Set fo, "Perform transformation for FO (expanding domains).")::*)
+                ("-al", Arg.Set atoms, "Include the 'order' statement with the list of all atoms in the input formula (experimental feature).")::
                 ("-i", Arg.String setInFilename, 
 		  "Specify the input file. If not given, stdin is used.")::
                 ("-o", Arg.String setOutFilename, 
@@ -40,6 +42,10 @@ let _ =
     let lexbuf = Lexing.from_channel !inx in
       let result = Foyacc.start Folex.lexer lexbuf in
         let constList = constsOf result in
+	if !atoms=true then begin
+	  let atomList = getAtoms result in
+	    output_string !outx ("order(" ^ (string_of_clause atomList) ^ ").\n"); 
+	end;
         if !verbose=true then begin
 	   output_string !outx ("Input: " ^ string_of_formula result^"\n")
 	   end;
@@ -60,14 +66,14 @@ let _ =
 	let (iP,uP,sP,eP) = dsnf simplified in
         if !verbose then begin
 	output_string !outx "After transformations, the DSNF is\n";
-	output_string !outx "iP = {";
-        output_string !outx ((string_of_formula iP)^"}\n");
-	output_string !outx "uP = {";
-        output_string !outx ((string_of_formulas uP)^"}\n");
-	output_string !outx "sP = {";
-        output_string !outx ((string_of_formulas sP)^"}\n");
-	output_string !outx "eP = {";
-        output_string !outx ((string_of_formulas eP)^"}\n");
+	output_string !outx "iP = {\n";
+        output_string !outx ((string_of_formula iP)^"\n}\n");
+	output_string !outx "uP = {\n";
+        output_string !outx ((string_of_formulas uP)^"\n}\n");
+	output_string !outx "sP = {\n";
+        output_string !outx ((string_of_formulas sP)^"\n}\n");
+	output_string !outx "eP = {\n";
+        output_string !outx ((string_of_formulas eP)^"\n}\n");
 	flush !outx
 	end;
 	(* Skolemization *)

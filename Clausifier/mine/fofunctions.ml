@@ -126,8 +126,12 @@ let rec string_of_clause = function
     | head::tail -> string_of_formula head ^ ", " ^ string_of_clause tail
     ;;
 
-(* by chance, definitions of both functions coinside *)
-let string_of_formulas = string_of_clause;;
+(* list of formulas to string *)
+let rec string_of_formulas = function
+    | [] -> ""
+    | head::[]   -> string_of_formula head
+    | head::tail -> string_of_formula head ^ ",\n" ^ string_of_formulas tail
+    ;;
 
 (* initial clause set to string *)
 let rec string_of_i_clausesAux = function
@@ -279,6 +283,25 @@ let rec  varl2argl = function
    | x::tail -> (var2arg x)::(varl2argl tail)
    | [] -> []
    ;;
+
+(* Returns the list of all atoms occuring in the formula *)
+let rec getAtoms formula  = 
+  match formula with
+  | (True | False) -> []
+  | Literal(Atom(a,v)) -> [Literal(Atom(a,v))]
+  | Literal(NotAtom(a,v)) -> [Literal(Atom(a,v))]
+  | And(f,g) -> union (getAtoms f) (getAtoms g)
+  | Or(f,g) -> union (getAtoms f) (getAtoms g)
+  | Implies(f,g) -> union (getAtoms f) (getAtoms g)
+  | Not(f) -> (getAtoms f)
+  | Forall(v, f) -> (getAtoms f)
+  | Exists(v, f) -> (getAtoms f)
+  | Always(f) -> (getAtoms f)
+  | Sometime(f) -> (getAtoms f)
+  | Next(f) -> (getAtoms f)
+  | Until(f, g) -> union (getAtoms f) (getAtoms g)
+  | Unless(f, g) -> union (getAtoms f) (getAtoms g)
+  ;;
 
 
 (******************************************************************)
