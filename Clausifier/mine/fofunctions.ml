@@ -12,8 +12,8 @@ exception NonMonodic;;
 (*                       Debugging *)
 (******************************************************************)
 (* choose either of the following definitions *)
-(* let debug str = print_string (str ^ "\n");;*)
-let debug str = ();; 
+let debug str = print_string (str ^ "\n");;
+(*let debug str = ();; *)
 
 (******************************************************************)
 (*                       PRINTING FUNCTIONS                       *)
@@ -394,16 +394,18 @@ let rec dsnf form =
        then 
          let newP = newLiteral (freeVars (Until(f,g)))
 	 in let (iP,uP,sP,eP) = dsnf (Until(newP, g))
+	    and (iP2,uP2,sP2,eP2) = dsnf (f)
 	 in (iP, 
-	 (rename newP f)::uP,
-	 sP,eP)
+	 (rename newP iP2)::(uP@uP2),
+	 sP@sP2, eP@eP2)
        else if not (isLiteral g)
        then
          let newQ = newLiteral (freeVars (Until(f,g)))
 	 in let (iP,uP,sP,eP) = dsnf (Until(f, newQ))
+	    and (iP2,uP2,sP2,eP2) = dsnf (g)
 	 in (iP, 
-	 (rename newQ g)::uP,
-	 sP,eP)
+	 (rename newQ iP2)::(uP@uP2),
+	 sP@sP2, eP@eP2)
        else (* Both f and g are atoms *)
          let newP = newLiteral (freeVars (Until(f,g)))
          and newQ = newLiteral (freeVars (Until(f,g)))
@@ -426,16 +428,18 @@ let rec dsnf form =
        then 
          let newP = newLiteral (freeVars (Unless(f,g)))
 	 in let (iP,uP,sP,eP) = dsnf (Unless(newP, g))
+	    and (iP2,uP2,sP2,eP2) = dsnf (f)
 	 in (iP, 
-	 (rename newP f)::uP,
-	 sP,eP)
+	 (rename newP iP2)::(uP@uP2),
+	 sP@sP2,eP@eP2)
        else if not (isLiteral g)
        then
          let newQ = newLiteral (freeVars (Unless(f,g)))
 	 in let (iP,uP,sP,eP) = dsnf (Unless(f, newQ))
+	    and (iP2,uP2,sP2,eP2) = dsnf (g)
 	 in (iP, 
-	 (rename newQ g)::uP,
-	 sP,eP)
+	 (rename newQ iP2)::(uP@uP2),
+	 sP@sP2,eP@eP2)
        else (* Both f and g are atoms *)
          let newP = newLiteral (freeVars (Unless(f,g)))
          and newQ = newLiteral (freeVars (Unless(f,g)))
@@ -508,7 +512,7 @@ let rec eliminateQ form freevars = match form with
     | Sometime(f) -> Sometime(eliminateQ f freevars)
     | Always(f) -> Always(eliminateQ f freevars)
     (* No Not, Implies and temporal operators here! *)
-    | _ -> raise Illegal2
+    | _ -> print_string ("zhopa = "^(string_of_formula form)) ; flush stdout; raise Illegal2
     ;;
 
 (* Polymorphism *)
