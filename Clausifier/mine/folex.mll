@@ -54,7 +54,11 @@ rule lexer = parse
   | "until"         {update_pos lexbuf; TOK_UNTIL}
   | "unless"        {update_pos lexbuf; TOK_UNLESS}
   | "True"          {update_pos lexbuf; TOK_TRUE}
-  | "False"          {update_pos lexbuf; TOK_FALSE}
+  | "False"         {update_pos lexbuf; TOK_FALSE}
+  | "skolem"        {error lexbuf "skolem is a reserved word"}
+  | "hidden"        {error lexbuf "hidden is a reserved word"}
+  | "constant"      {error lexbuf "constant is a reserved word"}
+  | "NV_V"['a'-'z' 'A'-'Z' '0'-'9' '_' ]*     {error lexbuf "NV_V cannot start any word: reserved"}
   | ident           {update_pos lexbuf; TOK_IDENT (Lexing.lexeme lexbuf)}
   | eof             {TOK_EOF}
   | _               {error lexbuf ""}

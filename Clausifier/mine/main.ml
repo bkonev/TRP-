@@ -104,6 +104,7 @@ let _ =
 	and ecstring = ecstringAux  in
 	(* Collect strings *)
 	let resultStr = preamble^icstring^ucstring^scstring^ecstring^ending^"\n" in
+	(*print_string (string_of_clause (!newNamesList));*)
 	output_string !outx (resultStr); if !outx != stdout then close_out !outx
   with Parsing.Parse_error -> print_endline ("Parse error line " ^ 
      string_of_int (!Folex.currentLine) ^ " characters " ^

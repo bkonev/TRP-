@@ -515,12 +515,16 @@ let simplify (form:formula) (channel:out_channel) (isVerbose:bool) =
 (*                    NEW NAMES GENERATION                        *)
 (******************************************************************)
 let count = ref 0;;
+(*let newNamesList = ref [];;*)
 let newVar name = incr count ; name ^  (string_of_int !count);;
 let resetVar = count :=0;;
 
 let newSkolem () = newVar "skolem";;
 
-let newLiteral varlist = Literal(Atom(newVar "V", (varl2argl varlist)));;
+let newLiteral varlist = 
+    let tmpLit = Literal(Atom(newVar "NV_V", (varl2argl varlist)))
+  in (*newNamesList:=tmpLit::(!newNamesList);*) tmpLit 
+  ;;
 
 (******************************************************************)
 (*                    SMART RENAMING                              *)
