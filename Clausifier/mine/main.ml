@@ -19,7 +19,8 @@ let setOutFilename name = outx := open_out name;;
 
 let args_spec = ("-v", Arg.Set verbose, "Be verbose (print intermediate transformations).")::
                 ("-s", Arg.Set useSimplification, "Use simplifications.")::
-                ("-fo", Arg.Set fo, "Perform transformation for FO (expanding domains).")::
+		("-r", Arg.Set useFOrenaming, "Transform to CNF by renaming")::
+                (*("-fo", Arg.Set fo, "Perform transformation for FO (expanding domains).")::*)
                 ("-i", Arg.String setInFilename, 
 		  "Specify the input file. If not given, stdin is used.")::
                 ("-o", Arg.String setOutFilename, 
@@ -34,6 +35,7 @@ let anonfun astring = Arg.usage args_spec usage_spec; exit 0;;
 let _ =
   try
     (*print_string ( Filename.basename Sys.argv.(0) );*)
+    if ( (String.sub ( Filename.basename Sys.argv.(0)) 0 2  ) = "fo") then fo:=true;
     Arg.parse args_spec anonfun usage_spec ;
     let lexbuf = Lexing.from_channel !inx in
       let result = Foyacc.start Folex.lexer lexbuf in

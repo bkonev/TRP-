@@ -6,14 +6,51 @@ exception Illegal2;;
 exception Illegal3;;
 exception Illegal4;;
 exception Illegal5;;
+exception Illegal6;;
 exception NonMonodic;;
 
 (******************************************************************)
-(*                       Debugging *)
+(*                       DEBUGGING                                *)
 (******************************************************************)
 (* choose either of the following definitions *)
-let debug str = print_string (str ^ "\n");;
-(*let debug str = ();; *)
+(*let debug str = print_string (str ^ "\n");;*)
+let debug str = ();; 
+
+
+(******************************************************************)
+(*                    GENERAL PURPOSE HELPERS                     *)
+(******************************************************************)
+
+(* Used in checks whether a string represents a variable *)
+let isUpper = function
+  | 'A' .. 'Z' -> true
+  | _ -> false
+  ;;
+(* excludes an element from a list *)
+(* not in Ocaml from RH 7.3 *)
+let rec except e =
+  function
+    [] -> []
+  | e'::l -> if e = e' then l else e'::(except e l)
+  ;;
+
+(* exclude a list from a list *)
+let rec exceptL exceptionList aList = 
+  match exceptionList with
+  [] -> aList
+  | e'::l -> except e' (exceptL l aList)
+  ;;
+
+(* union of two lists *)
+let rec union l1 l2 =
+  match l1 with
+  | [] -> l2
+  | head::tail -> 
+     if List.mem head l2
+     then union tail l2
+     else head::(union tail l2)
+  ;;
+
 
 (******************************************************************)
 (*                       PRINTING FUNCTIONS                       *)
@@ -128,54 +165,8 @@ let string_of_e_clauses clauses =  string_of_e_clausesAux clauses;;
 
 
 (******************************************************************)
-(*              Propositional transformations                     *)
+(*              FORMULA STRUCTURAL PROPERTIES                     *)
 (******************************************************************)
-
-
-(* Negation Normal Form trasnformation *)
-let rec nnf = function
-  | True -> True
-  | False -> False
-  | Literal(l) -> Literal(l)
-  | And(f,g) -> And (nnf f, nnf g)
-  | Or(f,g) -> Or(nnf f,nnf g)
-  | Implies(f,g) -> Or(negate f, nnf g)
-  | Not(f) -> negate f
-  | Forall(v,f) -> Forall(v, nnf f)
-  | Exists(v,f) -> Exists(v, nnf f)
-  | Always(f) -> Always(nnf f)
-  | Sometime(f) -> Sometime(nnf f)
-  | Next(f) -> Next(nnf f)
-  | Until(f,g) -> Until(nnf f, nnf g)
-  | Unless(f,g) -> Unless(nnf f, nnf g)
-and
-   negate = function
-  | True -> False
-  | False -> True
-  | Literal(l) ->
-     begin 
-      match l with
-      | Atom(a,v) -> Literal(NotAtom(a,v))
-      | NotAtom(a,v) -> Literal(Atom(a,v))
-     end 
-  | And(f,g) -> Or (negate f, negate g)
-  | Or(f,g) -> And(negate f,negate g)
-  | Implies(f,g) -> And(nnf f, negate g)
-  | Not(f) -> nnf f
-  | Forall(v,f) -> Exists (v, negate f)
-  | Exists(v,f) -> Forall (v, negate f)
-  | Always(f) -> Sometime(negate f)
-  | Sometime(f) -> Always(negate f)
-  | Next(f) -> Next(negate f)
-  | Until(f,g) -> Unless(negate g,And(negate f, negate g))
-  | Unless(f,g) -> Until(negate g, And(negate f, negate g))
- ;;
-
-(* Used in checks whether a string represents a variable *)
-let isUpper = function
-  | 'A' .. 'Z' -> true
-  | _ -> false
-  ;;
 
 (* Is a formula atomic? *)
 let isAtom atom = match atom with
@@ -189,6 +180,19 @@ let isLiteral literal = match literal with
    | _ -> false
    ;;
   
+(* Returns true if a formula is a truth constant, literal, or a disjunction of literals  *)
+let rec isDisjunctive form = 
+   if (isLiteral form ) then true
+   else match form with
+   | True -> true
+   | False -> false
+   | Or(f, g) when ((isDisjunctive f) && (isDisjunctive g))
+      -> true
+   | Forall(v,x) -> isDisjunctive x
+   | Exists(v,x) -> isDisjunctive x
+   | _ -> false
+   ;;
+
 (* Does the formula start with a temporal operator? *)
 let isTemporal formula = match formula with
    | Always(_) -> true
@@ -213,33 +217,22 @@ let rec isTemporalFree formula =
    | _ -> true (* True/False *)
    ;;
 
-(********************************************************************)
-(*                           Helpers                                *)
-(********************************************************************)
-(* excludes an element from a list *)
-(* not in Ocaml from RH 7.3 *)
-let rec except e =
-  function
-    [] -> []
-  | e'::l -> if e = e' then l else e'::(except e l)
-  ;;
+(* Ordering on formulas (used in simplifications) *)
+let myLess (f:formula) (g:formula) =  match (f,g) with
+    | (Literal(Atom(a1, vlist1)),Literal(Atom(a2, vlist2))) -> 
+         Atom(a1, vlist1) < Atom(a2, vlist2)
+    | (Literal(Atom(a1, vlist1)),Literal(NotAtom(a2, vlist2))) ->
+         Atom(a1, vlist1) < Atom(a2, vlist2)
+    | (Literal(NotAtom(a1, vlist1)),Literal(Atom(a2, vlist2))) ->
+         Atom(a1, vlist1) < Atom(a2, vlist2)
+    | (Literal(NotAtom(a1, vlist1)),Literal(NotAtom(a2, vlist2))) ->
+         Atom(a1, vlist1) < Atom(a2, vlist2)
+    | (f,g) -> f < g
+    ;;
 
-(* exclude a list from a list *)
-let rec exceptL exceptionList aList = 
-  match exceptionList with
-  [] -> aList
-  | e'::l -> except e' (exceptL l aList)
-  ;;
-
-(* union of two lists *)
-let rec union l1 l2 =
-  match l1 with
-  | [] -> l2
-  | head::tail -> 
-     if List.mem head l2
-     then union tail l2
-     else head::(union tail l2)
-  ;;
+(******************************************************************)
+(*              EXTRACT AND TRANSFORM SUB-ELEMNTS                 *)
+(******************************************************************)
 
 (* select variables from a list of arguments *)
 let rec getVars = function
@@ -287,257 +280,54 @@ let rec  varl2argl = function
    ;;
 
 
-(* new name generation *)
-let count = ref 0;;
-let newVar name = incr count ; name ^  (string_of_int !count);;
-let resetVar = count :=0;;
+(******************************************************************)
+(*              NEGATION NORMAL FORM TRANSFORMATIONS              *)
+(******************************************************************)
 
-let newSkolem () = newVar "skolem";;
-
-let newLiteral varlist = Literal(Atom(newVar "V", (varl2argl varlist)));;
-
-
-(* The following functions are used to prevent the same subformulae *)
-(* To be named differently *)
-(* A list to keep all renamed formulas *)
-let seenList = ref (List.tl [(True,True)]);;
-
-(* already seen, get the name *)
-let isSeen (form:formula) = List.mem_assoc form !seenList;;
-
-(* set the name (when rename) *)
-let setSeen (form:formula) (name:formula) = seenList := (form, name)::!seenList;;
-
-let getSeen (form:formula) = List.assoc form !seenList
-
-(* returns the formula representing the result of renaming formula with *)
-(* proposition: \always\forall (proposition => formula) *)
-let rename proposition formula =
-    assert((freeVars proposition) = (freeVars formula));
-    if List.length (freeVars formula) = 0
-    then
-    Always(Or(negate (proposition), formula))
-    else
-    Always(Forall(freeVars formula, Or(negate (proposition), formula)))
-   ;;
-
-
-(* Returns DSNF represented as: formula * uList * sList *eList *)
-(*                                iP       uP      sP     eP   *)
-(*                                                             *)
-(* ASSUME that formula is in NNF                               *)
-
-let rec dsnf form =
-  debug (string_of_formula form);
-  if isTemporalFree form
-  then (form,[],[],[])
-  else
-  if (isSeen form)
-  then (getSeen form,[],[],[])
-  else
-  match form with
-   (* booleans go first *)
-   | Not x  -> 
-       let (iP,uP,sP,eP) = dsnf x 
-       in (Not(iP), uP,sP,eP)
-   | And(x,y) -> 
-       let (iP1, uP1,sP1,eP1) = dsnf x 
-       and (iP2, uP2,sP2,eP2) = dsnf y 
-       in (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
-   | Or(x,y) -> 
-       let (iP1, uP1,sP1,eP1) = dsnf x 
-       and (iP2, uP2,sP2,eP2) = dsnf y 
-       in (Or(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
-   | Implies(x,y) -> 
-       let (iP1, uP1,sP1,eP1) = dsnf x 
-       and (iP2, uP2,sP2,eP2) = dsnf y 
-       in (Implies(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
-   (* Quantifiers *)
-   | Forall(v,y) ->
-       let (iP,uP,sP,eP) = dsnf y 
-       in (Forall(v, iP), uP,sP,eP)
-   | Exists(v,y) -> 
-       let (iP,uP,sP,eP) = dsnf y 
-       in (Exists(v, iP), uP,sP,eP)
-   (* Temporal operators *)
-   | Always(f) -> 
-       let newP = newLiteral (freeVars f)
-        and (iP,uP,sP,eP) = dsnf f  
-       in setSeen (Always(f)) newP ; 
-       (newP, 
-         (rename newP iP)::uP,
-	 (rename newP (Next(newP)))::sP,
-	 eP
-       )
-   | Next(f) -> 
-       let newP = newLiteral (freeVars f)
-       and newQ = newLiteral (freeVars f)
-        and (iP,uP,sP,eP) = dsnf f  
-       in setSeen (Next (f)) newP ;
-       (newP, 
-          (rename newQ iP)::uP,
-	  (rename newP (Next(newQ)))::sP,
-	  eP
-       )
-   | Sometime(f) ->
-       let newP = newLiteral (freeVars f)
-       and newQ = newLiteral (freeVars f)
-        and (iP,uP,sP,eP) = dsnf f  
-       in setSeen (Sometime(f)) newP ;
-       (newP, 
-          (rename newQ iP)::uP,
-          sP,
-	  (rename newP (Sometime(newQ)))::eP
-       )
-   | Until(f,g) -> 
-       if not (isLiteral f)
-       then 
-         let newP = newLiteral (freeVars (Until(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Until(newP, g))
-	    and (iP2,uP2,sP2,eP2) = dsnf (f)
-	 in (iP, 
-	 (rename newP iP2)::(uP@uP2),
-	 sP@sP2, eP@eP2)
-       else if not (isLiteral g)
-       then
-         let newQ = newLiteral (freeVars (Until(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Until(f, newQ))
-	    and (iP2,uP2,sP2,eP2) = dsnf (g)
-	 in (iP, 
-	 (rename newQ iP2)::(uP@uP2),
-	 sP@sP2, eP@eP2)
-       else (* Both f and g are atoms *)
-         let newP = newLiteral (freeVars (Until(f,g)))
-         and newQ = newLiteral (freeVars (Until(f,g)))
-         and (iP1,uP1,sP1,eP1) = dsnf f  
-         and (iP2,uP2,sP2,eP2) = dsnf g  
-         in setSeen (Until(f,g)) newP ;
-	 (newP, 
-	   (
-	     (rename newP (Or(f,g)))::
-	     (rename newP (Or(g,newQ)))::[]
-	   ) @ (union uP1 uP2),
-	   (
-	     (rename newQ (Next(Or(f, g))))::
-	     (rename newQ (Next(Or(newQ, g))))::[]
-	   ) @ (union sP1 sP2),
-	   (rename newP (Sometime g))::(union eP1 eP2)
-	 )
-   | Unless(f,g) ->  (* same as until but without the eventuality. cut-n-paste *)
-       if not (isLiteral f)
-       then 
-         let newP = newLiteral (freeVars (Unless(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Unless(newP, g))
-	    and (iP2,uP2,sP2,eP2) = dsnf (f)
-	 in (iP, 
-	 (rename newP iP2)::(uP@uP2),
-	 sP@sP2,eP@eP2)
-       else if not (isLiteral g)
-       then
-         let newQ = newLiteral (freeVars (Unless(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Unless(f, newQ))
-	    and (iP2,uP2,sP2,eP2) = dsnf (g)
-	 in (iP, 
-	 (rename newQ iP2)::(uP@uP2),
-	 sP@sP2,eP@eP2)
-       else (* Both f and g are atoms *)
-         let newP = newLiteral (freeVars (Unless(f,g)))
-         and newQ = newLiteral (freeVars (Unless(f,g)))
-         and (iP1,uP1,sP1,eP1) = dsnf f  
-         and (iP2,uP2,sP2,eP2) = dsnf g  
-         in setSeen (Unless(f,g)) newP ;
-	 (newP, 
-	   (
-	     (rename newP (Or(f,g)))::
-	     (rename newP (Or(g,newQ)))::[]
-	   ) @ (union uP1 uP2),
-	   (
-	     (rename newQ (Next(Or(f, g))))::
-	     (rename newQ (Next(Or(newQ, g))))::[]
-	   ) @(union sP1 sP2),
-	   (union eP1 eP2)
-	 )
-       | _ -> raise Illegal1
-	 ;;
-
-(* Substitute in the argument list the variable var with sk *)
-let rec substL alist var sk = match alist with
-    | v::tail when v=var -> sk::substL tail var sk
-    | x::tail -> x::substL tail var sk
-    | [] -> []
-    ;;
+let rec nnf = function
+  | True -> True
+  | False -> False
+  | Literal(l) -> Literal(l)
+  | And(f,g) -> And (nnf f, nnf g)
+  | Or(f,g) -> Or(nnf f,nnf g)
+  | Implies(f,g) -> Or(negate f, nnf g)
+  | Not(f) -> negate f
+  | Forall(v,f) -> Forall(v, nnf f)
+  | Exists(v,f) -> Exists(v, nnf f)
+  | Always(f) -> Always(nnf f)
+  | Sometime(f) -> Sometime(nnf f)
+  | Next(f) -> Next(nnf f)
+  | Until(f,g) -> Until(nnf f, nnf g)
+  | Unless(f,g) -> Unless(nnf f, nnf g)
+and
+   negate = function
+  | True -> False
+  | False -> True
+  | Literal(l) ->
+     begin 
+      match l with
+      | Atom(a,v) -> Literal(NotAtom(a,v))
+      | NotAtom(a,v) -> Literal(Atom(a,v))
+     end 
+  | And(f,g) -> Or (negate f, negate g)
+  | Or(f,g) -> And(negate f,negate g)
+  | Implies(f,g) -> And(nnf f, negate g)
+  | Not(f) -> nnf f
+  | Forall(v,f) -> Exists (v, negate f)
+  | Exists(v,f) -> Forall (v, negate f)
+  | Always(f) -> Sometime(negate f)
+  | Sometime(f) -> Always(negate f)
+  | Next(f) -> Next(negate f)
+  | Until(f,g) -> Unless(negate g,And(negate f, negate g))
+  | Unless(f,g) -> Until(negate g, And(negate f, negate g))
+ ;;
 
 
-(* Substitute in f the argument var with sk *)
-let rec subst f var sk = match f with
-    | True -> True
-    | False -> False
-    | And(f,g) -> And(subst f var sk, subst g var sk)
-    | Or(f,g) -> Or(subst f var sk, subst g var sk)
-    | Implies(f,g) -> Implies(subst f var sk, subst g var sk)
-    | Not(f) -> Not(subst f var sk)
-    | Forall(v,f) -> Forall(v, subst f var sk)
-    | Exists(v,f) -> Exists(v, subst f var sk)
-    | Always(f) -> Always(subst f var sk)
-    | Sometime(f) -> Sometime(subst f var sk)
-    | Next(f) -> Next(subst f var sk)
-    | Until(f,g) -> Until(subst f var sk, subst g var sk)
-    | Unless(f,g) -> Unless(subst f var sk, subst g var sk)
-    (* the interesting part *)
-    | Literal(Atom(a, vlist)) -> Literal(Atom(a, substL vlist var sk))
-    | Literal(NotAtom(a, vlist)) -> Literal(NotAtom(a, substL vlist var sk))
-    ;;
+(******************************************************************)
+(*               SIMPLIFICATION OF THE FORMULA IN NNF             *)
+(******************************************************************)
 
-let rec introduceSkolem existentialVars form freevars = 
- match existentialVars with
-    | v::tail -> let ns = Skolem(newSkolem(), freevars) 
-                 in subst (introduceSkolem tail form freevars) (var2arg v) ns
-    | [] -> form
-    ;;
-
-(* Skolemise existential and remove universal quantifiers *)
-(* Pre-requirements: form is in NNF *)
-let rec eliminateQ form freevars = match form with
-    | True -> True
-    | False -> False
-    | Literal(l) -> Literal(l)
-    | And(f,g) -> And(eliminateQ f freevars, eliminateQ g freevars)
-    | Or(f,g) -> Or(eliminateQ f freevars, eliminateQ g freevars)
-    | Forall(v,f) -> eliminateQ f (union v freevars)
-    (* the interesting part *)
-    | Exists(v,f) -> introduceSkolem v (eliminateQ f freevars) freevars
-    (* This does not have any logical meaning, but see TIME paper for
-       justification *)
-    | Next(f) -> Next(eliminateQ f freevars)
-    | Sometime(f) -> Sometime(eliminateQ f freevars)
-    | Always(f) -> Always(eliminateQ f freevars)
-    (* No Not, Implies and temporal operators here! *)
-    | _ -> print_string ("zhopa = "^(string_of_formula form)) ; flush stdout; raise Illegal2
-    ;;
-
-(* Polymorphism *)
-let eliminateQ form = eliminateQ form [] ;;
-
-(* the same for a list of formulas *)
-let rec eliminateQl = function
-    | head::tail -> (eliminateQ head)::(eliminateQl tail)
-    | [] -> []
-    ;;
-
-let myLess (f:formula) (g:formula) =  match (f,g) with
-    | (Literal(Atom(a1, vlist1)),Literal(Atom(a2, vlist2))) -> 
-         Atom(a1, vlist1) < Atom(a2, vlist2)
-    | (Literal(Atom(a1, vlist1)),Literal(NotAtom(a2, vlist2))) ->
-         Atom(a1, vlist1) < Atom(a2, vlist2)
-    | (Literal(NotAtom(a1, vlist1)),Literal(Atom(a2, vlist2))) ->
-         Atom(a1, vlist1) < Atom(a2, vlist2)
-    | (Literal(NotAtom(a1, vlist1)),Literal(NotAtom(a2, vlist2))) ->
-         Atom(a1, vlist1) < Atom(a2, vlist2)
-    | (f,g) -> f < g
-    ;;
-
-
-(* Formula simplification  *)
+(* Apply one simplification step *)
 let rec elementarySimplify = function
     (* Jenssen simplifications *)
     | Not(False) -> debug "1 "; 
@@ -707,7 +497,326 @@ let rec elementarySimplify = function
  	x
     ;;
 
-(* conjective normal form *)
+(* Apply simplification steps while possible *)
+let simplify (form:formula) (channel:out_channel) (isVerbose:bool) = 
+   let tmpform = ref form
+   and tmpsimp = ref (elementarySimplify form)
+   in
+   while (!tmpform <> !tmpsimp)
+   do
+   if (isVerbose=true) then begin
+       output_string channel ("simplified to: " ^ string_of_formula !tmpsimp^"\n") end;
+     tmpform := !tmpsimp;
+     tmpsimp := elementarySimplify !tmpform
+   done ; !tmpform
+;;
+
+(******************************************************************)
+(*                    NEW NAMES GENERATION                        *)
+(******************************************************************)
+let count = ref 0;;
+let newVar name = incr count ; name ^  (string_of_int !count);;
+let resetVar = count :=0;;
+
+let newSkolem () = newVar "skolem";;
+
+let newLiteral varlist = Literal(Atom(newVar "V", (varl2argl varlist)));;
+
+(******************************************************************)
+(*                    SMART RENAMING                              *)
+(******************************************************************)
+(* The following functions are used to prevent the same subformulae *)
+(* To be named differently *)
+(* A list to keep all renamed formulas *)
+let seenList = ref (List.tl [(True,True)]);;
+
+(* already seen, get the name *)
+let isSeen (form:formula) = List.mem_assoc form !seenList;;
+
+(* set the name (when rename) *)
+let setSeen (form:formula) (name:formula) = seenList := (form, name)::!seenList;;
+
+let getSeen (form:formula) = List.assoc form !seenList
+
+(* returns the formula representing the result of renaming formula with *)
+(* proposition: \always\forall (proposition => formula) *)
+let rename proposition formula =
+    assert((freeVars proposition) = (freeVars formula));
+    if List.length (freeVars formula) = 0
+    then
+    Always(Or(negate (proposition), formula))
+    else
+    Always(Forall(freeVars formula, Or(negate (proposition), formula)))
+   ;;
+
+
+(******************************************************************)
+(*              DSNF TRANSFORMATIONS                              *)
+(******************************************************************)
+
+(* this reference controls how fo formulas are processed: if false, 
+then by de Morgan laws, by renaming else*)
+let useFOrenaming = ref false;;
+
+(* Transformation to CNF by renaming *)
+(* form is supposed to be in NNF *)
+let rec foToCNFbyRenaming form =
+  (*print_string ("FOrenaming " ^ (string_of_formula form) ^ "\n\n"); flush stdout;*)
+  if (isSeen form)
+  then (getSeen form,[],[],[])
+  else
+  if isDisjunctive form
+  then
+    (form,[],[],[])
+  else
+  match form with
+    | And(f, g) -> 
+      let (iP1, uP1, sP1, eP1) = foToCNFbyRenaming f
+      and (iP2, uP2, sP2, eP2) = foToCNFbyRenaming g
+      in
+       (And(iP1, iP2), (union uP1 uP2), [], [] )
+    | Or(f, g) when ((isLiteral f) || (isLiteral g)) ->
+      let (iP1, uP1, sP1, eP1) = foToCNFbyRenaming f
+      and (iP2, uP2, sP2, eP2) = foToCNFbyRenaming g
+      in
+       (Or(iP1, iP2), (union uP1 uP2), [], [])
+    | Or(f, g) (* both are non-litarls *) ->
+       let newP = newLiteral (freeVars f)
+       and (iP1, uP1, sP1, eP1) = foToCNFbyRenaming f
+       in setSeen iP1 newP ;
+       let (iP2, uP2, sP2, eP2) = foToCNFbyRenaming g
+       in
+       (Or(newP, iP2), 
+         (rename newP iP1)::(union uP1 uP2),
+	 [], [])
+    | Forall(v,y) ->
+        let (iP,uP,sP,eP) = foToCNFbyRenaming y 
+        in (Forall(v, iP), uP,sP,eP)
+    | Exists(v,y) -> 
+        let (iP,uP,sP,eP) = foToCNFbyRenaming y 
+        in (Exists(v, iP), uP,sP,eP)
+    | _ -> raise Illegal6
+    ;;
+
+(* Choose how to proceed a fo-formula *)
+let fodsnfselect form = 
+  if not !useFOrenaming 
+  then (form,[],[],[]) (* will be transformed to CNF by de Morgan rules *)
+  else 
+    foToCNFbyRenaming form (* do transformation by renaming*)
+  ;;
+
+(* Returns DSNF represented as: formula * uList * sList *eList *)
+(*                                iP       uP      sP     eP   *)
+(*                                                             *)
+(* ASSUME that formula is in NNF                               *)
+let rec dsnf form =
+  debug (string_of_formula form);
+  if isTemporalFree form
+  then fodsnfselect form
+  else
+  if (isSeen form)
+  then (getSeen form,[],[],[])
+  else
+  match form with
+   (* booleans go first *)
+   | Not x  -> 
+       let (iP,uP,sP,eP) = dsnf x 
+       in (Not(iP), uP,sP,eP)
+   | And(x,y) -> 
+       let (iP1, uP1,sP1,eP1) = dsnf x 
+       and (iP2, uP2,sP2,eP2) = dsnf y 
+       in (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+   | Or(x,y) -> 
+       let (iP1, uP1,sP1,eP1) = dsnf x 
+       and (iP2, uP2,sP2,eP2) = dsnf y 
+       in (Or(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+   | Implies(x,y) -> 
+       let (iP1, uP1,sP1,eP1) = dsnf x 
+       and (iP2, uP2,sP2,eP2) = dsnf y 
+       in (Implies(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+   (* Quantifiers *)
+   | Forall(v,y) ->
+       let (iP,uP,sP,eP) = dsnf y 
+       in (Forall(v, iP), uP,sP,eP)
+   | Exists(v,y) -> 
+       let (iP,uP,sP,eP) = dsnf y 
+       in (Exists(v, iP), uP,sP,eP)
+   (* Temporal operators *)
+   | Always(f) -> 
+       let newP = newLiteral (freeVars f)
+        and (iP,uP,sP,eP) = dsnf f  
+       in setSeen (Always(f)) newP ; 
+       (newP, 
+         (rename newP iP)::uP,
+	 (rename newP (Next(newP)))::sP,
+	 eP
+       )
+   | Next(f) -> 
+       let newP = newLiteral (freeVars f)
+       and newQ = newLiteral (freeVars f)
+        and (iP,uP,sP,eP) = dsnf f  
+       in setSeen (Next (f)) newP ;
+       (newP, 
+          (rename newQ iP)::uP,
+	  (rename newP (Next(newQ)))::sP,
+	  eP
+       )
+   | Sometime(f) ->
+       let newP = newLiteral (freeVars f)
+       and newQ = newLiteral (freeVars f)
+        and (iP,uP,sP,eP) = dsnf f  
+       in setSeen (Sometime(f)) newP ;
+       (newP, 
+          (rename newQ iP)::uP,
+          sP,
+	  (rename newP (Sometime(newQ)))::eP
+       )
+   | Until(f,g) -> 
+       if not (isLiteral f)
+       then 
+         let newP = newLiteral (freeVars (Until(f,g)))
+	 in let (iP,uP,sP,eP) = dsnf (Until(newP, g))
+	    and (iP2,uP2,sP2,eP2) = dsnf (f)
+	 in (iP, 
+	 (rename newP iP2)::(uP@uP2),
+	 sP@sP2, eP@eP2)
+       else if not (isLiteral g)
+       then
+         let newQ = newLiteral (freeVars (Until(f,g)))
+	 in let (iP,uP,sP,eP) = dsnf (Until(f, newQ))
+	    and (iP2,uP2,sP2,eP2) = dsnf (g)
+	 in (iP, 
+	 (rename newQ iP2)::(uP@uP2),
+	 sP@sP2, eP@eP2)
+       else (* Both f and g are atoms *)
+         let newP = newLiteral (freeVars (Until(f,g)))
+         and newQ = newLiteral (freeVars (Until(f,g)))
+         and (iP1,uP1,sP1,eP1) = dsnf f  
+         and (iP2,uP2,sP2,eP2) = dsnf g  
+         in setSeen (Until(f,g)) newP ;
+	 (newP, 
+	   (
+	     (rename newP (Or(f,g)))::
+	     (rename newP (Or(g,newQ)))::[]
+	   ) @ (union uP1 uP2),
+	   (
+	     (rename newQ (Next(Or(f, g))))::
+	     (rename newQ (Next(Or(newQ, g))))::[]
+	   ) @ (union sP1 sP2),
+	   (rename newP (Sometime g))::(union eP1 eP2)
+	 )
+   | Unless(f,g) ->  (* same as until but without the eventuality. cut-n-paste *)
+       if not (isLiteral f)
+       then 
+         let newP = newLiteral (freeVars (Unless(f,g)))
+	 in let (iP,uP,sP,eP) = dsnf (Unless(newP, g))
+	    and (iP2,uP2,sP2,eP2) = dsnf (f)
+	 in (iP, 
+	 (rename newP iP2)::(uP@uP2),
+	 sP@sP2,eP@eP2)
+       else if not (isLiteral g)
+       then
+         let newQ = newLiteral (freeVars (Unless(f,g)))
+	 in let (iP,uP,sP,eP) = dsnf (Unless(f, newQ))
+	    and (iP2,uP2,sP2,eP2) = dsnf (g)
+	 in (iP, 
+	 (rename newQ iP2)::(uP@uP2),
+	 sP@sP2,eP@eP2)
+       else (* Both f and g are atoms *)
+         let newP = newLiteral (freeVars (Unless(f,g)))
+         and newQ = newLiteral (freeVars (Unless(f,g)))
+         and (iP1,uP1,sP1,eP1) = dsnf f  
+         and (iP2,uP2,sP2,eP2) = dsnf g  
+         in setSeen (Unless(f,g)) newP ;
+	 (newP, 
+	   (
+	     (rename newP (Or(f,g)))::
+	     (rename newP (Or(g,newQ)))::[]
+	   ) @ (union uP1 uP2),
+	   (
+	     (rename newQ (Next(Or(f, g))))::
+	     (rename newQ (Next(Or(newQ, g))))::[]
+	   ) @(union sP1 sP2),
+	   (union eP1 eP2)
+	 )
+       | _ -> raise Illegal1
+	 ;;
+
+
+
+(******************************************************************)
+(*                 QUANTIFIER ELIMINATION                         *)
+(******************************************************************)
+
+(* Substitute in the argument list the variable var with sk *)
+let rec substL alist var sk = match alist with
+    | v::tail when v=var -> sk::substL tail var sk
+    | x::tail -> x::substL tail var sk
+    | [] -> []
+    ;;
+
+(* Substitute in f the argument var with sk *)
+let rec subst f var sk = match f with
+    | True -> True
+    | False -> False
+    | And(f,g) -> And(subst f var sk, subst g var sk)
+    | Or(f,g) -> Or(subst f var sk, subst g var sk)
+    | Implies(f,g) -> Implies(subst f var sk, subst g var sk)
+    | Not(f) -> Not(subst f var sk)
+    | Forall(v,f) -> Forall(v, subst f var sk)
+    | Exists(v,f) -> Exists(v, subst f var sk)
+    | Always(f) -> Always(subst f var sk)
+    | Sometime(f) -> Sometime(subst f var sk)
+    | Next(f) -> Next(subst f var sk)
+    | Until(f,g) -> Until(subst f var sk, subst g var sk)
+    | Unless(f,g) -> Unless(subst f var sk, subst g var sk)
+    (* the interesting part *)
+    | Literal(Atom(a, vlist)) -> Literal(Atom(a, substL vlist var sk))
+    | Literal(NotAtom(a, vlist)) -> Literal(NotAtom(a, substL vlist var sk))
+    ;;
+
+let rec introduceSkolem existentialVars form freevars = 
+ match existentialVars with
+    | v::tail -> let ns = Skolem(newSkolem(), freevars) 
+                 in subst (introduceSkolem tail form freevars) (var2arg v) ns
+    | [] -> form
+    ;;
+
+(* Skolemise existential and remove universal quantifiers *)
+(* Pre-requirements: form is in NNF *)
+let rec eliminateQ form freevars = match form with
+    | True -> True
+    | False -> False
+    | Literal(l) -> Literal(l)
+    | And(f,g) -> And(eliminateQ f freevars, eliminateQ g freevars)
+    | Or(f,g) -> Or(eliminateQ f freevars, eliminateQ g freevars)
+    | Forall(v,f) -> eliminateQ f (union v freevars)
+    (* the interesting part *)
+    | Exists(v,f) -> introduceSkolem v (eliminateQ f freevars) freevars
+    (* This does not have any logical meaning, but see TIME paper for
+       justification *)
+    | Next(f) -> Next(eliminateQ f freevars)
+    | Sometime(f) -> Sometime(eliminateQ f freevars)
+    | Always(f) -> Always(eliminateQ f freevars)
+    (* No Not, Implies and temporal operators here! *)
+    | _ -> print_string ("trouble = "^(string_of_formula form)) ; flush stdout; raise Illegal2
+    ;;
+
+(* Polymorphism *)
+let eliminateQ form = eliminateQ form [] ;;
+
+(* the same for a list of formulas *)
+let rec eliminateQl = function
+    | head::tail -> (eliminateQ head)::(eliminateQl tail)
+    | [] -> []
+    ;;
+
+(******************************************************************)
+(*                 CONJUNCTIVE NORMAL FORM TRANSFORMATION         *)
+(******************************************************************)
+
+(* conjective normal form (Using de-Morgan laws) *)
 let rec cnf = function
     | Or(f,g)  -> cnfAux (Or(cnf f, cnf g))
     | And(f,g) -> And(cnf f, cnf g)
@@ -725,7 +834,9 @@ let rec cnfl = function
     | head::tail -> (cnf head)::(cnfl tail)
     | [] -> []
     ;;
-
+(******************************************************************)
+(*                 CNF -> LIST OF CLAUSES                         *)
+(******************************************************************)
 (* CNF to a list of clauses *)
 let rec clausify = function
     | Always(f) -> clausify f
@@ -752,12 +863,17 @@ let rec clausifyl = function
 
 
 
+(******************************************************************)
+(*                 CONSTANT FLOODING (IN ALL SENCES)              *)
+(******************************************************************)
+
 (* abuse of skolem. Let's see if it works *)
 let hidden var =  Skolem("hidden", [var]) ;;
 let const var = Skolem("constant", [var]) ;;
 
-(* given a step clause of the form P(x) => \next Q(x) returns a list of two clauses *)
-(* P(x) => \next Q(hidden(x)) and P(const(x)) => \next Q(const(x) *)
+(* Given a step clause of the form P(x) => \next Q(x) returns a list of *)
+(* two clauses                                                          *)
+(* P(x) => \next Q(hidden(x)) and P(const(x)) => \next Q(const(x)       *)
 let foStepClause clause = match clause with
   | Always(Or(lhs,rhs)) ->
    let varlist = freeVars clause
@@ -805,7 +921,6 @@ let rec processFOconstantsl = function
     | [] -> []
 
 (* Constant flooding *)
-
 let rec flood formList constList = match formList with
     | head::tail -> [head]@(floodAux head constList)@(flood tail constList)
     | [] -> []
@@ -819,17 +934,3 @@ and
     | Always(Forall(v, f)) ->  assert (List.length v = 1); [Always(subst f ( var2arg (List.hd v) ) (Constant(const)))]
     | _ -> raise Illegal5
     ;;
-
-let simplify (form:formula) (channel:out_channel) (isVerbose:bool) = 
-   let tmpform = ref form
-   and tmpsimp = ref (elementarySimplify form)
-   in
-   while (!tmpform <> !tmpsimp)
-   do
-   if (isVerbose=true) then begin
-       output_string channel ("simplified to: " ^ string_of_formula !tmpsimp^"\n") end;
-     tmpform := !tmpsimp;
-     tmpsimp := elementarySimplify !tmpform
-   done ; !tmpform
-;;
-
