@@ -8,7 +8,131 @@ exception Illegal4;;
 exception Illegal5;;
 exception NonMonodic;;
 
+(******************************************************************)
+(*                       Debugging *)
+(******************************************************************)
+(* choose either of the following definitions *)
+(* let debug str = print_string (str ^ "\n");;*)
+let debug str = ();; 
 
+(******************************************************************)
+(*                       PRINTING FUNCTIONS                       *)
+(******************************************************************)
+(* First of all, we define functions used to print all the objects *)
+(* that occur in this program. These functions go first to simplify *)
+(* debugging.*)
+
+(* a list of variables to string *)
+let rec string_of_v_list = function
+ | [] -> ""
+ | head::[] -> head
+ | head::tail -> head ^ ", " ^ string_of_v_list tail
+ ;;
+
+(* a list of arguments to string *)
+let string_of_arg = function
+    | Variable(head) -> head
+    | Constant(head) -> head
+    | Skolem(head,vlist) -> let args = if List.length vlist = 0
+                                then "" 
+				else "(" ^ string_of_v_list vlist ^ ")" 
+                            in head ^ args 
+
+(* Make a string out of a list of strings *)
+let rec string_of_a_list = function
+    | [] -> ""
+    | head::[] -> string_of_arg head
+    | head::tail -> string_of_arg head ^ ", " ^ string_of_a_list tail
+    ;;
+
+(* Formula to string *)
+let rec string_of_formula = function
+  | True -> "True"
+  | False -> "False"
+  | Literal(Atom(a,v)) -> 
+     if List.length v = 0 
+     then a
+     else (a ^ "("^ string_of_a_list v ^")")
+  | Literal(NotAtom(a,v)) -> 
+     if List.length v = 0 
+     then "not "^a
+     else ("not " ^ a ^ "("^ string_of_a_list v ^")")
+  | And(f,g) -> 
+     "("^string_of_formula f ^ " & " ^ string_of_formula g^")"
+  | Or(f,g) -> 
+     "("^string_of_formula f ^ " | " ^ string_of_formula g^")"
+  | Implies(f,g) -> 
+    "("^string_of_formula f ^ " => " ^ string_of_formula g^")"
+  | Not(f) ->  
+    "not (" ^ string_of_formula f^")"
+  | Forall(v,f) ->
+    "![" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
+  | Exists(v,f) ->
+    "?[" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
+  | Always(f) ->
+    "always(" ^ string_of_formula f^")"
+  | Sometime(f) ->
+    "sometime(" ^ string_of_formula f^")"
+  | Next(f) ->
+    "next(" ^ string_of_formula f^")"
+  | Until(f,g) ->
+    "("^string_of_formula f ^ " until " ^ string_of_formula g^")"
+  | Unless(f,g) ->
+    "("^ string_of_formula f ^ " unless " ^ string_of_formula g^")"
+  ;;
+
+(* clause to string *)
+let rec string_of_clause = function
+    | [] -> ""
+    | head::[]   -> string_of_formula head
+    | head::tail -> string_of_formula head ^ ", " ^ string_of_clause tail
+    ;;
+
+(* by chance, definitions of both functions coinside *)
+let string_of_formulas = string_of_clause;;
+
+(* initial clause set to string *)
+let rec string_of_i_clausesAux = function
+    | [] -> ""
+    | head::[]  -> "or([" ^ string_of_clause head ^ "])"
+    | head::tail  -> "or([" ^ string_of_clause head ^ "]), \n" ^ 
+                                   string_of_i_clausesAux tail
+    ;;
+let string_of_i_clauses clauses =  string_of_i_clausesAux clauses;;
+
+(* universal clause set to string *)
+let rec string_of_u_clausesAux = function
+    | [] -> ""
+    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
+    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
+                                   string_of_u_clausesAux tail
+    ;;
+let string_of_u_clauses clauses =  string_of_u_clausesAux clauses;;
+
+(* step clause set to string *)
+let rec string_of_s_clausesAux = function
+    | [] -> ""
+    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
+    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
+                                   string_of_s_clausesAux tail
+    ;;
+let string_of_s_clauses clauses =  string_of_s_clausesAux clauses;;
+(* eventuality clause set to string *)
+let rec string_of_e_clausesAux = function
+    | [] -> ""
+    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
+    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
+                                   string_of_e_clausesAux tail
+    ;;
+let string_of_e_clauses clauses =  string_of_e_clausesAux clauses;;
+
+
+(******************************************************************)
+(*              Propositional transformations                     *)
+(******************************************************************)
+
+
+(* Negation Normal Form trasnformation *)
 let rec nnf = function
   | True -> True
   | False -> False
@@ -43,27 +167,29 @@ and
   | Always(f) -> Sometime(negate f)
   | Sometime(f) -> Always(negate f)
   | Next(f) -> Next(negate f)
-  | Until(f,g) -> Unless(negate g,And(negate f, nnf g))
-  | Unless(f,g) -> Until(negate g, And(negate f, nnf g))
+  | Until(f,g) -> Unless(negate g,And(negate f, negate g))
+  | Unless(f,g) -> Until(negate g, And(negate f, negate g))
  ;;
 
+(* Used in checks whether a string represents a variable *)
 let isUpper = function
   | 'A' .. 'Z' -> true
   | _ -> false
   ;;
 
-(* checks whether a string represents a variable *)
-
+(* Is a formula atomic? *)
 let isAtom atom = match atom with
    | Atom(_) -> true
    | _ -> false
    ;;
 
+(* Is a formula a literal *)
 let isLiteral literal = match literal with
    | Literal(_) -> true
    | _ -> false
    ;;
   
+(* Does the formula start with a temporal operator? *)
 let isTemporal formula = match formula with
    | Always(_) -> true
    | Sometime(_) -> true
@@ -73,6 +199,7 @@ let isTemporal formula = match formula with
    | _ -> false
    ;;
 
+(* True, if the formula does not contain temporal operators *)
 let rec isTemporalFree formula = 
   if isTemporal formula
   then false
@@ -86,6 +213,9 @@ let rec isTemporalFree formula =
    | _ -> true (* True/False *)
    ;;
 
+(********************************************************************)
+(*                           Helpers                                *)
+(********************************************************************)
 (* excludes an element from a list *)
 (* not in Ocaml from RH 7.3 *)
 let rec except e =
@@ -110,7 +240,6 @@ let rec union l1 l2 =
      then union tail l2
      else head::(union tail l2)
   ;;
-
 
 (* select variables from a list of arguments *)
 let rec getVars = function
@@ -168,6 +297,8 @@ let newSkolem () = newVar "skolem";;
 let newLiteral varlist = Literal(Atom(newVar "V", (varl2argl varlist)));;
 
 
+(* The following functions are used to prevent the same subformulae *)
+(* To be named differently *)
 (* A list to keep all renamed formulas *)
 let seenList = ref (List.tl [(True,True)]);;
 
@@ -197,6 +328,7 @@ let rename proposition formula =
 (* ASSUME that formula is in NNF                               *)
 
 let rec dsnf form =
+  debug (string_of_formula form);
   if isTemporalFree form
   then (form,[],[],[])
   else
@@ -284,8 +416,8 @@ let rec dsnf form =
 	     (rename newP (Or(g,newQ)))::[]
 	   ) @ (union uP1 uP2),
 	   (
-	     (rename newQ (Or(f, g)))::
-	     (rename newQ (Or(newQ, g)))::[]
+	     (rename newQ (Next(Or(f, g))))::
+	     (rename newQ (Next(Or(newQ, g))))::[]
 	   ) @ (union sP1 sP2),
 	   (rename newP (Sometime g))::(union eP1 eP2)
 	 )
@@ -316,8 +448,8 @@ let rec dsnf form =
 	     (rename newP (Or(g,newQ)))::[]
 	   ) @ (union uP1 uP2),
 	   (
-	     (rename newQ (Or(f, g)))::
-	     (rename newQ (Or(newQ, g)))::[]
+	     (rename newQ (Next(Or(f, g))))::
+	     (rename newQ (Next(Or(newQ, g))))::[]
 	   ) @(union sP1 sP2),
 	   (union eP1 eP2)
 	 )
@@ -400,9 +532,6 @@ let myLess (f:formula) (g:formula) =  match (f,g) with
     | (f,g) -> f < g
     ;;
 
-(*let debug str = print_string str;;*)
-
-let debug str = ();;
 
 (* Formula simplification  *)
 let rec elementarySimplify = function
@@ -603,8 +732,12 @@ let rec clausify = function
     | Literal(l) -> [[Literal(l)]]
     | _ -> raise Illegal3
 and clausifyAux = function
+    | Next(f) -> clausifyAux2 f
     | Or(f,g) -> union (clausifyAux f) (clausifyAux g)
     | x  -> [x]
+and clausifyAux2 = function
+    | Or(f,g) -> union (clausifyAux2 f) (clausifyAux2 g)
+    | x -> [Next(x)]
     ;;
 
 (* same for a list of formulas*)
@@ -614,29 +747,6 @@ let rec clausifyl = function
     ;;
 
 
-
-(* Printing functions *)
-(* a list of variables to string *)
-let rec string_of_v_list = function
- | [] -> ""
- | head::[] -> head
- | head::tail -> head ^ ", " ^ string_of_v_list tail
- ;;
-
-(* a list of arguments to string *)
-let string_of_arg = function
-    | Variable(head) -> head
-    | Constant(head) -> head
-    | Skolem(head,vlist) -> let args = if List.length vlist = 0
-                                then "" 
-				else "(" ^ string_of_v_list vlist ^ ")" 
-                            in head ^ args 
-   
-let rec string_of_a_list = function
-    | [] -> ""
-    | head::[] -> string_of_arg head
-    | head::tail -> string_of_arg head ^ ", " ^ string_of_a_list tail
-    ;;
 
 (* abuse of skolem. Let's see if it works *)
 let hidden var =  Skolem("hidden", [var]) ;;
@@ -665,42 +775,6 @@ let foStepClause clause = match clause with
 let rec foStepClauses = function
   | [] -> []
   | head::tail -> (foStepClause head)@(foStepClauses tail)
-  ;;
-
-(* Formula to string *)
-let rec string_of_formula = function
-  | True -> "True"
-  | False -> "False"
-  | Literal(Atom(a,v)) -> 
-     if List.length v = 0 
-     then a
-     else (a ^ "("^ string_of_a_list v ^")")
-  | Literal(NotAtom(a,v)) -> 
-     if List.length v = 0 
-     then "not "^a
-     else ("not " ^ a ^ "("^ string_of_a_list v ^")")
-  | And(f,g) -> 
-     "("^string_of_formula f ^ " & " ^ string_of_formula g^")"
-  | Or(f,g) -> 
-     "("^string_of_formula f ^ " | " ^ string_of_formula g^")"
-  | Implies(f,g) -> 
-    "("^string_of_formula f ^ " => " ^ string_of_formula g^")"
-  | Not(f) ->  
-    "not (" ^ string_of_formula f^")"
-  | Forall(v,f) ->
-    "![" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
-  | Exists(v,f) ->
-    "?[" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
-  | Always(f) ->
-    "always(" ^ string_of_formula f^")"
-  | Sometime(f) ->
-    "sometime(" ^ string_of_formula f^")"
-  | Next(f) ->
-    "next(" ^ string_of_formula f^")"
-  | Until(f,g) ->
-    "("^string_of_formula f ^ " until " ^ string_of_formula g^")"
-  | Unless(f,g) ->
-    "("^ string_of_formula f ^ " unless " ^ string_of_formula g^")"
   ;;
 
 let processFOconstant form constantName = 
@@ -741,51 +815,6 @@ and
     | Always(Forall(v, f)) ->  assert (List.length v = 1); [Always(subst f ( var2arg (List.hd v) ) (Constant(const)))]
     | _ -> raise Illegal5
     ;;
-
-(* clause to string *)
-let rec string_of_clause = function
-    | [] -> ""
-    | head::[]   -> string_of_formula head
-    | head::tail -> string_of_formula head ^ ", " ^ string_of_clause tail
-    ;;
-
-(* by chance, definitions of both functions coinside *)
-let string_of_formulas = string_of_clause;;
-
-(* initial clause set to string *)
-let rec string_of_i_clausesAux = function
-    | [] -> ""
-    | head::[]  -> "or([" ^ string_of_clause head ^ "])"
-    | head::tail  -> "or([" ^ string_of_clause head ^ "]), \n" ^ 
-                                   string_of_i_clausesAux tail
-    ;;
-let string_of_i_clauses clauses =  string_of_i_clausesAux clauses;;
-
-(* universal clause set to string *)
-let rec string_of_u_clausesAux = function
-    | [] -> ""
-    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
-    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
-                                   string_of_u_clausesAux tail
-    ;;
-let string_of_u_clauses clauses =  string_of_u_clausesAux clauses;;
-
-(* step clause set to string *)
-let rec string_of_s_clausesAux = function
-    | [] -> ""
-    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
-    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
-                                   string_of_s_clausesAux tail
-    ;;
-let string_of_s_clauses clauses =  string_of_s_clausesAux clauses;;
-(* eventuality clause set to string *)
-let rec string_of_e_clausesAux = function
-    | [] -> ""
-    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
-    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
-                                   string_of_e_clausesAux tail
-    ;;
-let string_of_e_clauses clauses =  string_of_e_clausesAux clauses;;
 
 let simplify (form:formula) (channel:out_channel) (isVerbose:bool) = 
    let tmpform = ref form
