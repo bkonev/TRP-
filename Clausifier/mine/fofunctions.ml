@@ -7,6 +7,7 @@ exception Illegal3;;
 exception Illegal4;;
 exception Illegal5;;
 exception Illegal6;;
+exception Illegal7;;
 exception NonMonodic;;
 
 (******************************************************************)
@@ -562,6 +563,7 @@ let rename proposition formula =
 then by de Morgan laws, by renaming else*)
 let useFOrenaming = ref false;;
 
+(*
 (* Transformation to CNF by renaming *)
 (* form is supposed to be in NNF *)
 let rec foToCNFbyRenaming form =
@@ -608,7 +610,7 @@ let fodsnfselect form =
   then (form,[],[],[]) (* will be transformed to CNF by de Morgan rules *)
   else 
     foToCNFbyRenaming form (* do transformation by renaming*)
-  ;;
+  ;;*)
 
 (* Returns DSNF represented as: formula * uList * sList *eList *)
 (*                                iP       uP      sP     eP   *)
@@ -616,11 +618,15 @@ let fodsnfselect form =
 (* ASSUME that formula is in NNF                               *)
 let rec dsnf form =
   debug (string_of_formula form);
-  if isTemporalFree form
-  then fodsnfselect form
-  else
+(*  if isTemporalFree form *)
+(*  then fodsnfselect form *)
+(*  else                   *)
   if (isSeen form)
   then (getSeen form,[],[],[])
+  else
+  if isDisjunctive form (* it is also temporal free in this case *)
+  then
+    (form,[],[],[])
   else
   match form with
    (* booleans go first *)
@@ -631,14 +637,28 @@ let rec dsnf form =
        let (iP1, uP1,sP1,eP1) = dsnf x 
        and (iP2, uP2,sP2,eP2) = dsnf y 
        in (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
-   | Or(x,y) -> 
+(*   | Or(x,y) -> 
        let (iP1, uP1,sP1,eP1) = dsnf x 
        and (iP2, uP2,sP2,eP2) = dsnf y 
-       in (Or(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+       in (Or(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)*)
+    | Or(f, g) when ((not !useFOrenaming) || (isLiteral f) || (isLiteral g)) ->
+      let (iP1, uP1, sP1, eP1) = dsnf f
+      and (iP2, uP2, sP2, eP2) = dsnf g
+      in
+       (Or(iP1, iP2), (union uP1 uP2), (union sP1 sP2), (union eP1 eP2))
+    | Or(f, g) when (!useFOrenaming) (* both are non-litarls & useFOrenaming *) ->
+       let newP = newLiteral (freeVars f)
+       and (iP1, uP1, sP1, eP1) = dsnf f
+       in setSeen iP1 newP ;
+       let (iP2, uP2, sP2, eP2) = dsnf g
+       in
+       (Or(newP, iP2), 
+         (rename newP iP1)::(union uP1 uP2), (union sP1 sP2), (union eP1 eP2))
    | Implies(x,y) -> 
-       let (iP1, uP1,sP1,eP1) = dsnf x 
+       raise Illegal7
+       (*let (iP1, uP1,sP1,eP1) = dsnf x 
        and (iP2, uP2,sP2,eP2) = dsnf y 
-       in (Implies(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+       in (Implies(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)*)
    (* Quantifiers *)
    | Forall(v,y) ->
        let (iP,uP,sP,eP) = dsnf y 

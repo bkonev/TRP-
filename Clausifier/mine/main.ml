@@ -53,8 +53,13 @@ let _ =
 	  simplify inNNF !outx !verbose
 	else inNNF
         in
+        if !verbose then begin
+	  output_string !outx "After all simplifications:\n";
+          output_string !outx (string_of_formula simplified^"\n"); 
+	end;
 	let (iP,uP,sP,eP) = dsnf simplified in
         if !verbose then begin
+	output_string !outx "After transformations, the DSNF is\n";
 	output_string !outx "iP = {";
         output_string !outx ((string_of_formula iP)^"}\n");
 	output_string !outx "uP = {";
@@ -63,6 +68,7 @@ let _ =
         output_string !outx ((string_of_formulas sP)^"}\n");
 	output_string !outx "eP = {";
         output_string !outx ((string_of_formulas eP)^"}\n");
+	flush !outx
 	end;
 	(* Skolemization *)
 	let skolemisedIP = eliminateQ iP 
