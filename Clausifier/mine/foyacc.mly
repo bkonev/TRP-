@@ -31,18 +31,20 @@ let isVariable str = (Fofunctions.isUpper (str.[0]))
 %token TOK_SOMETIME
 %token TOK_NEXT
 %token TOK_UNTIL
+%token TOK_TRUE
+%token TOK_FALSE
 %token TOK_UNLESS
 
+%left TOK_UNTIL
+%left TOK_UNLESS
 %left TOK_EQUIV
 %left TOK_DISJ
 %left TOK_IMPL
 %left TOK_CONJ
 %left TOK_NOT Quantification
-%left TOK_ALWAYS
 %left TOK_SOMETIME
+%left TOK_ALWAYS
 %left TOK_NEXT
-%left TOK_UNTIL
-%left TOK_UNLESS
 %start start
 %type <Fotypes.formula> start
 
@@ -102,7 +104,15 @@ varlist: TOK_IDENT
            }
        ;
         
-connective: TOK_NOT formula 
+connective: TOK_TRUE 
+              {
+	         True
+	      }
+	  | TOK_FALSE
+	      {
+	         False
+	      }
+          | TOK_NOT formula 
               {
 	          Not($2)
               }        

@@ -6,6 +6,7 @@ open Fofunctions;;
 
 
 let verbose = ref false;;
+let useSimplification = ref false;;
 let filename = ref "";;
 let inx = ref stdin;;
 let outx = ref stdout;;
@@ -20,6 +21,7 @@ let args_spec = ("-v", Arg.Set verbose, "Be verbose (print intermediate transfor
 		  "Specify the input file. If not given, stdin is used.")::
                 ("-o", Arg.String setOutFilename, 
 		  "Specify the output file. If not given, stdout is used.")::
+                ("-s", Arg.Set useSimplification, "Use simplifications.")::
 		[];;
 
 let usage_spec = "Usage: translate [-v] [-i filename]";;
@@ -40,9 +42,12 @@ let _ =
 	  output_string !outx "In NNF: ";
           output_string !outx (string_of_formula inNNF); print_newline();
 	end;
-	let simplified = simplify inNNF in
-	output_string !outx ("simplified: " ^ string_of_formula simplified ^"\n");
-	let (iP,uP,sP,eP) = dsnf inNNF in
+	let simplified = 
+	if !useSimplification then
+	  simplify inNNF !outx !verbose
+	else inNNF
+        in
+	let (iP,uP,sP,eP) = dsnf simplified in
         if !verbose then begin
 	output_string !outx "iP = {";
         output_string !outx ((string_of_formula iP)^"}\n");

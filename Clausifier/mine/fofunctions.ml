@@ -376,8 +376,9 @@ let rec eliminateQl = function
     | [] -> []
     ;;
 
-(* Formula simplification (by Janssen) *)
-let rec simplify = function
+(* Formula simplification  *)
+let rec elementarySimplify = function
+    (* Jenssen simplifications *)
     | Not(False) -> True
     | Not(True)   -> False
     | Next(False) -> False
@@ -386,68 +387,73 @@ let rec simplify = function
     | Sometime(True) -> True
     | Always(False) -> False
     | Always(True) -> True
-    | Sometime(Next(f)) -> Next(Sometime(simplify f))
-    | Sometime(Sometime(f)) -> Sometime(simplify f)
-    | Sometime(Always(Sometime(f))) -> Always(Sometime(simplify f))
-    | Sometime(Until(f,g)) -> Sometime(simplify g)
-    | Always(Next(f)) -> Next(Always(simplify f))
-    | Always(Always(f)) -> Always(simplify f)
-    | Always(Sometime(Always(f))) -> Sometime(Always(simplify f))
-    | Always(Until(f,g)) -> Always(Or((simplify f), (simplify g)))
+    (*| Sometime(Next(f)) -> Next(Sometime(f)) -- same number of clauses*)
+    | Sometime(Sometime(f)) -> Sometime(f)
+    | Sometime(Always(Sometime(f))) -> Always(Sometime(f))
+    | Sometime(Until(f,g)) -> Sometime(g)
+    (*| Always(Next(f)) -> Next(Always(f)) -- same number of clauses *)
+    | Always(Always(f)) -> Always(f)
+    | Always(Sometime(Always(f))) -> Sometime(Always(f))
+    | Always(Until(f,g)) -> Always(Or((f), (g)))
     (* *)
-    | Until(False, f) -> simplify f
+    | Until(False, f) -> f
     | Until(f, False) -> False
-    | Until(True, f) -> Sometime(simplify f)
+    | Until(True, f) -> Sometime(f)
     | Until(f, True) -> True
-    | Until(Next(f), Next(g)) -> Next(Until((simplify f), (simplify g)))
-    | Until(f, Sometime(g)) -> Sometime(simplify g)
-    | Until(p, Not(q)) when p=q -> Sometime(Not(simplify p))
-    | Until(f,g) when f=g -> simplify f
-    | Unless(False, f) -> simplify f
-    | Unless(f, False) -> Always(simplify f)
+    | Until(Next(f), Next(g)) -> Next(Until((f), (g))) (* one clause gained *)
+    | Until(f, Sometime(g)) -> Sometime(g)
+    | Until(p, q) when p=(negate q) -> Sometime(q)
+    | Until(p, q) when q=(negate p) -> Sometime(p)
+    | Until(f,g) when f=g -> f
+    | Unless(False, f) -> f
+    | Unless(f, False) -> Always(f)
     | Unless(True, f) -> True
     | Unless(f, True) -> True
-    | Unless(Next(f), Next(g)) -> Next(Unless((simplify f), (simplify g)))
+    | Unless(Next(f), Next(g)) -> Next(Unless((f), (g))) (* one clause gained *)
     (* Correct? *)
-    | Unless(Always(f), g) -> Or((Always(simplify f)), ((simplify g)))
-    | Unless(p, Not(q)) when p=q -> True
-    | Unless(Not(p), q) when p=q -> True
-    | Unless(f,g) when f=g -> simplify f
+    | Unless(Always(f), g) -> Or((Always(f)), ((g)))
+    | Unless(p, q) when p=(negate q) -> True
+    | Unless(p, q) when q=(negate p) -> True
+    | Unless(f,g) when f=g -> f
     (* *)
     | And(False, f) -> False
-    | And(True, f) -> simplify f
+    | And(True, f) -> f
     | And(f, False) -> False
-    | And(f, True) -> simplify f
-    | And(Next(f), Next(g)) -> Next(And((simplify f), (simplify g)))
-    | And(Always(f), Always(g)) -> Always(And((simplify f), (simplify g)))
-    | And(p, q) when p=q -> simplify p
-    | And(Not(p), Not(q)) when p=q -> Not(p)
-    | And(Not(p), q) when p=q -> False
-    | And(p, Not(q)) when p=q -> False
-    | And(f, g) when f=g -> simplify f
-    | Or(False, f) -> simplify f
+    | And(f, True) ->  f
+    | And(Next(f), Next(g)) -> Next(And((f), (g))) (* 2 clauses gained *)
+    | And(Always(f), Always(g)) -> Always(And((f), (g))) (* 2 clauses gained *)
+    | And(p, q) when p=q ->  p 
+    | And(p, q) when p=(negate q) ->  False
+    | And(p, q) when q=(negate p) ->  False
+    | And(f, g) when f=g ->  f
+    | Or(False, f) -> f
     | Or(True, f) -> True
-    | Or(f, False) -> simplify f
+    | Or(f, False) -> f
     | Or(f, True) -> True
-    | Or(Next(f), Next(g)) -> Next(Or((simplify f),(simplify g)))
-    | Or(Sometime(f), Sometime(g)) -> Sometime(Or((simplify f), (simplify g)))
-    | Or(p, q) when p=q -> simplify p
-    | Or(Not(p), Not(q)) when p=q -> simplify p
-    | Or(Not(p), q) when p=q -> True
-    | Or(p, Not(q)) when p=q -> True
-    | Or(f, g) when f=g -> simplify f
-    (* recursion *)
-    | And(f,g) -> And((simplify f),(simplify g))
-    | Or(f,g) -> Or((simplify f),(simplify g))
-    | Implies(f,g) -> Implies((simplify f),(simplify g))
-    | Not(f) -> Not(simplify f)
-    | Forall(v, f) -> Forall(v, (simplify f))
-    | Exists(v, f) -> Exists(v, (simplify f))
-    | Always(f) -> Always(simplify f)
-    | Sometime(f) -> Sometime(simplify f)
-    | Next(f) -> Next(simplify f)
-    | Until(f,g) -> Until((simplify f),(simplify g))
-    | Unless(f,g) -> Unless((simplify f),(simplify g))
+    | Or(Next(f), Next(g)) -> Next(Or((f),(g))) (* 2 clauses gained *)
+    | Or(Sometime(f), Sometime(g)) -> Sometime(Or((f), (g))) (* 2 clauses gained*)
+    | Or(p, q) when p=q -> p
+    | Or(p, q) when p=(negate q) -> True
+    | Or(p, q) when q=(negate p) -> True
+    | Or(f, g) when f=g -> f
+    (* Trying to "normalise" subformulae *)
+    | And(f,g) when (f>g) ->  And(g,f)
+    | Or(f,g) when (f>g) ->  Or(g,f)
+    | And(And(f,g), h) -> And(f, And(g,h))
+    | Or(Or(f,g), h) -> Or(f, Or(g,h))
+    (* none of the above worked *)
+    (* go  inside *)
+    | And(f,g) -> And(elementarySimplify f, elementarySimplify g)
+    | Or(f,g) -> Or(elementarySimplify f, elementarySimplify g)
+    | Implies(f,g) -> Implies(elementarySimplify f, elementarySimplify g)
+    | Not(f) -> Not(elementarySimplify f)
+    | Forall(v, f) -> Forall(v, elementarySimplify f)
+    | Exists(v, f) -> Exists(v, elementarySimplify f)
+    | Always(f) -> Always(elementarySimplify f)
+    | Sometime(f) -> Sometime(elementarySimplify f)
+    | Next(f) -> Next(elementarySimplify f)
+    | Until(f,g) -> Until(elementarySimplify f, elementarySimplify g)
+    | Unless(f,g) -> Unless(elementarySimplify f,elementarySimplify g)
     (* constants True/False*)
     | x -> x
     ;;
@@ -595,3 +601,17 @@ let rec string_of_e_clausesAux = function
                                    string_of_e_clausesAux tail
     ;;
 let string_of_e_clauses clauses =  string_of_e_clausesAux clauses;;
+
+let simplify (form:formula) (channel:out_channel) (isVerbose:bool) = 
+   let tmpform = ref form
+   and tmpsimp = ref (elementarySimplify form)
+   in
+   while (!tmpform <> !tmpsimp)
+   do
+   if (isVerbose=true) then begin
+       output_string channel ("simplified to: " ^ string_of_formula !tmpsimp^"\n") end;
+     tmpform := !tmpsimp;
+     tmpsimp := elementarySimplify !tmpform
+   done ; !tmpform
+;;
+

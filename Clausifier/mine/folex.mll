@@ -53,6 +53,8 @@ rule lexer = parse
   | "next"          {update_pos lexbuf; TOK_NEXT}
   | "until"         {update_pos lexbuf; TOK_UNTIL}
   | "unless"        {update_pos lexbuf; TOK_UNLESS}
+  | "True"          {update_pos lexbuf; TOK_TRUE}
+  | "False"          {update_pos lexbuf; TOK_FALSE}
   | ident           {update_pos lexbuf; TOK_IDENT (Lexing.lexeme lexbuf)}
   | eof             {TOK_EOF}
   | _               {error lexbuf ""}
