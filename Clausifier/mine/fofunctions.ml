@@ -268,7 +268,7 @@ let rec dsnf form =
        else if not (isLiteral g)
        then
          let newQ = newLiteral (freeVars (Until(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Until(g, newQ))
+	 in let (iP,uP,sP,eP) = dsnf (Until(f, newQ))
 	 in (iP, 
 	 (rename newQ g)::uP,
 	 sP,eP)
@@ -300,7 +300,7 @@ let rec dsnf form =
        else if not (isLiteral g)
        then
          let newQ = newLiteral (freeVars (Unless(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Unless(g, newQ))
+	 in let (iP,uP,sP,eP) = dsnf (Unless(f, newQ))
 	 in (iP, 
 	 (rename newQ g)::uP,
 	 sP,eP)
