@@ -17,14 +17,14 @@ let setInFilename name = inx := open_in name;;
 let setOutFilename name = outx := open_out name;;
 
 let args_spec = ("-v", Arg.Set verbose, "Be verbose (print intermediate transformations).")::
+                ("-s", Arg.Set useSimplification, "Use simplifications.")::
                 ("-i", Arg.String setInFilename, 
 		  "Specify the input file. If not given, stdin is used.")::
                 ("-o", Arg.String setOutFilename, 
 		  "Specify the output file. If not given, stdout is used.")::
-                ("-s", Arg.Set useSimplification, "Use simplifications.")::
 		[];;
 
-let usage_spec = "Usage: translate [-v] [-i filename]";;
+let usage_spec = "Usage: translate [-v] [-s] [-i infile] [-o outfile]";;
 
 let anonfun astring = Arg.usage args_spec usage_spec; exit 0;;
 
