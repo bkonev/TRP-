@@ -40,7 +40,7 @@ let _ =
         let inNNF = nnf result in
         if !verbose then begin
 	  output_string !outx "In NNF: ";
-          output_string !outx (string_of_formula inNNF); print_newline();
+          output_string !outx (string_of_formula inNNF^"\n"); 
 	end;
 	let simplified = 
 	if !useSimplification then
