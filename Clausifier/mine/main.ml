@@ -10,6 +10,7 @@ let useSimplification = ref false;;
 let filename = ref "";;
 let inx = ref stdin;;
 let outx = ref stdout;;
+let fo = ref false;;
 
 (*let resetVerbose = verbose := false;;*)
 
@@ -18,6 +19,7 @@ let setOutFilename name = outx := open_out name;;
 
 let args_spec = ("-v", Arg.Set verbose, "Be verbose (print intermediate transformations).")::
                 ("-s", Arg.Set useSimplification, "Use simplifications.")::
+                ("-fo", Arg.Set fo, "Perform transformation for FO (expanding domains).")::
                 ("-i", Arg.String setInFilename, 
 		  "Specify the input file. If not given, stdin is used.")::
                 ("-o", Arg.String setOutFilename, 
@@ -64,13 +66,21 @@ let _ =
 	and skolemisedSP = eliminateQl sP
 	and skolemisedEP = eliminateQl eP
 	in
-	let cnfedIP = cnf skolemisedIP
-	and cnfedUP = cnfl skolemisedUP
+	(* FO transformations *)
+	let processedIP = if !fo then (processFOconstants skolemisedIP) else skolemisedIP
+	and processedUP = if !fo then (processFOconstantsl skolemisedUP) else skolemisedUP
+	and processedSP = if !fo then (foStepClauses skolemisedSP) else skolemisedSP
+	and processedEP = if !fo then (processFOconstantsl skolemisedEP) else skolemisedEP
+	in
+	(**)
+	let cnfedIP = cnf processedIP
+	and cnfedUP = cnfl processedUP
 	in 
 	let clausesIP = clausify cnfedIP 
 	and clausesUP = clausifyl cnfedUP 
-	and clausesSP = clausifyl skolemisedSP
-	and clausesEP = clausifyl skolemisedEP in
+	and clausesSP = clausifyl processedSP
+	and clausesEP = clausifyl processedEP in
+	(* prepare to print *)
 	let preamble = "and([\n" 
 	and ending = "]).\n" in
 	let printed = ref true in

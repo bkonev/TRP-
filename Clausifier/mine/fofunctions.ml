@@ -4,6 +4,8 @@ open Fotypes;;
 exception Illegal1;;
 exception Illegal2;;
 exception Illegal3;;
+exception Illegal4;;
+exception NonMonodic;;
 
 
 let rec nnf = function
@@ -116,25 +118,34 @@ let rec getVars = function
   | [] -> []
   ;;
 
-(* free variables of a formula *)
-let rec freeVars formula  = 
-  match formula with
-  | (True | False) -> []
-  | Literal(Atom(_,v)) -> (getVars v)
-  | Literal(NotAtom(_,v)) -> (getVars v)
-  | And(f,g) -> union (freeVars f) (freeVars g)
-  | Or(f,g) -> union (freeVars f) (freeVars g)
-  | Implies(f,g) -> union (freeVars f) (freeVars g)
-  | Not(f) -> (freeVars f)
-  | Forall(v, f) -> exceptL v (freeVars f)
-  | Exists(v, f) -> exceptL v (freeVars f)
-  | Always(f) -> freeVars f
-  | Sometime(f) -> freeVars f
-  | Next(f) -> freeVars f
-  | Until(f, g) -> union (freeVars f) (freeVars g)
-  | Unless(f, g) -> union (freeVars f) (freeVars g)
+(* select variables from a list of arguments *)
+let rec getConsts = function
+  | Constant(x)::tail -> x::(getConsts tail)
+  | _::tail -> (getConsts tail)
+  | [] -> []
   ;;
 
+(* free variables of a formula *)
+let rec process formula fn  = 
+  match formula with
+  | (True | False) -> []
+  | Literal(Atom(_,v)) -> (fn v)
+  | Literal(NotAtom(_,v)) -> (fn v)
+  | And(f,g) -> union (process f fn) (process g fn)
+  | Or(f,g) -> union (process f fn) (process g fn)
+  | Implies(f,g) -> union (process f fn) (process g fn)
+  | Not(f) -> (process f fn)
+  | Forall(v, f) -> exceptL v (process f fn)
+  | Exists(v, f) -> exceptL v (process f fn)
+  | Always(f) -> process f fn
+  | Sometime(f) -> process f fn
+  | Next(f) -> process f fn
+  | Until(f, g) -> union (process f fn) (process g fn)
+  | Unless(f, g) -> union (process f fn) (process g fn)
+  ;;
+
+let freeVars formula = process formula getVars;;
+let constsOf formula = process formula getConsts;;
 
 (* Variable to argument transformation *)
 let var2arg = function
@@ -601,18 +612,20 @@ let rec clausifyl = function
     | [] -> []
     ;;
 
+
+
 (* Printing functions *)
 (* a list of variables to string *)
 let rec string_of_v_list = function
  | [] -> ""
- | head::[] -> head^":v"
- | head::tail -> head^":v" ^ ", " ^ string_of_v_list tail
+ | head::[] -> head
+ | head::tail -> head ^ ", " ^ string_of_v_list tail
  ;;
 
 (* a list of arguments to string *)
 let string_of_arg = function
-    | Variable(head) -> head^":v"
-    | Constant(head) -> head^":c"
+    | Variable(head) -> head
+    | Constant(head) -> head
     | Skolem(head,vlist) -> let args = if List.length vlist = 0
                                 then "" 
 				else "(" ^ string_of_v_list vlist ^ ")" 
@@ -623,6 +636,35 @@ let rec string_of_a_list = function
     | head::[] -> string_of_arg head
     | head::tail -> string_of_arg head ^ ", " ^ string_of_a_list tail
     ;;
+
+(* abuse of skolem. Let's see if it works *)
+let hidden var =  Skolem("hidden", [var]) ;;
+let const var = Skolem("constant", [var]) ;;
+
+(* given a step clause of the form P(x) => \next Q(x) returns a list of two clauses *)
+(* P(x) => \next Q(hidden(x)) and P(const(x)) => \next Q(const(x) *)
+let foStepClause clause = match clause with
+  | Always(Or(lhs,rhs)) ->
+   let varlist = freeVars clause
+   in 
+   (* monodicity check *)
+   if List.length varlist > 1 then raise NonMonodic
+   else begin
+     if List.length varlist = 1 then
+     begin
+       let varname = List.hd varlist
+       in let var = Variable(varname)
+       in Always(Or(lhs, (subst rhs var (hidden varname) )))::subst clause var (const varname)::[]
+     end
+     else [clause]
+   end
+ | _ -> raise Illegal4
+;;
+
+let rec foStepClauses = function
+  | [] -> []
+  | head::tail -> (foStepClause head)@(foStepClauses tail)
+  ;;
 
 (* Formula to string *)
 let rec string_of_formula = function
@@ -645,9 +687,9 @@ let rec string_of_formula = function
   | Not(f) ->  
     "not (" ^ string_of_formula f^")"
   | Forall(v,f) ->
-    "!" ^ string_of_v_list v ^"(" ^ string_of_formula f^")"
+    "![" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
   | Exists(v,f) ->
-    "?" ^ string_of_v_list v ^"(" ^ string_of_formula f^")"
+    "?[" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
   | Always(f) ->
     "always(" ^ string_of_formula f^")"
   | Sometime(f) ->
@@ -659,6 +701,27 @@ let rec string_of_formula = function
   | Unless(f,g) ->
     "("^ string_of_formula f ^ " unless " ^ string_of_formula g^")"
   ;;
+
+let processFOconstant form constantName = 
+let cnew = const constantName 
+and cold = Constant(constantName)
+in 
+subst form cold cnew ;;
+
+let rec processFOconstantsAux form constantList = match constantList with
+    | head::tail ->let newf = (processFOconstant form head) in processFOconstantsAux newf tail
+    | [] -> form
+    ;;
+
+let processFOconstants form = 
+  let clist = constsOf form in
+  let newf = processFOconstantsAux form clist
+  in newf
+   ;;
+
+let rec processFOconstantsl = function
+    | head::tail -> (processFOconstants head)::(processFOconstantsl tail)
+    | [] -> []
 
 
 (* clause to string *)
