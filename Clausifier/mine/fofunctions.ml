@@ -15,7 +15,7 @@ exception NonMonodic;;
 (******************************************************************)
 (* choose either of the following definitions *)
 (*let debug str = print_string (str ^ "\n");;*)
-let debug str = ();; 
+let debug str = ();;
 
 
 (******************************************************************)
@@ -554,7 +554,7 @@ let resetVar = count :=0;;
 let newSkolem () = newVar "skolem";;
 
 let newLiteral varlist = 
-    let tmpLit = Literal(Atom(newVar "NV_V", (varl2argl varlist)))
+    let tmpLit = Literal(Atom(newVar "NVV", (varl2argl varlist)))
   in (*newNamesList:=tmpLit::(!newNamesList);*) tmpLit 
   ;;
 

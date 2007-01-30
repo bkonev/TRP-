@@ -47,12 +47,14 @@ let _ =
 	    output_string !outx ("order(" ^ (string_of_clause atomList) ^ ").\n"); 
 	end;
         if !verbose=true then begin
-	   output_string !outx ("Input: " ^ string_of_formula result^"\n")
+	   output_string !outx ("Input: " ^ string_of_formula result^"\n");
+	   flush !outx
 	   end;
         let inNNF = nnf result in
         if !verbose then begin
 	  output_string !outx "In NNF: ";
           output_string !outx (string_of_formula inNNF^"\n"); 
+	  flush !outx
 	end;
 	let simplified = 
 	if !useSimplification then
@@ -62,6 +64,7 @@ let _ =
         if !verbose then begin
 	  output_string !outx "After all simplifications:\n";
           output_string !outx (string_of_formula simplified^"\n"); 
+	  flush !outx
 	end;
 	let (iP,uP,sP,eP) = dsnf simplified in
         if !verbose then begin

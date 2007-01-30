@@ -128,6 +128,10 @@ connective: TOK_TRUE
               {
 	         Implies($1,$3)
               }
+          | formula TOK_EQUIV formula 
+              {
+	         And(Implies($1,$3),Implies($3,$1))
+              }
 	  | TOK_ALWAYS formula 
 	      {
 	         Always($2)
