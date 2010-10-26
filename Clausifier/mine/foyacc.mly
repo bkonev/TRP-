@@ -28,7 +28,9 @@ let isVariable str = (Fofunctions.isUpper (str.[0]))
 %token TOK_FORALL
 %token TOK_EXISTS
 %token TOK_ALWAYS
+%token TOK_ALWAYSP
 %token TOK_SOMETIME
+%token TOK_SOMETIMEP
 %token TOK_NEXT
 %token TOK_UNTIL
 %token TOK_TRUE
@@ -136,9 +138,17 @@ connective: TOK_TRUE
 	      {
 	         Always($2)
 	      }
+	  | TOK_ALWAYSP formula 
+	      {
+	         AlwaysP($2)
+	      }
 	  | TOK_SOMETIME formula 
 	      {
 	         Sometime($2)
+	      }
+	  | TOK_SOMETIMEP formula 
+	      {
+	         SometimeP($2)
 	      }
 	  | TOK_NEXT formula 
 	      {

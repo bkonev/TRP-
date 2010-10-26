@@ -109,8 +109,12 @@ let rec string_of_formula = function
     "?[" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
   | Always(f) ->
     "always(" ^ string_of_formula f^")"
+  | AlwaysP(f) ->
+    "alwaysp(" ^ string_of_formula f^")"
   | Sometime(f) ->
     "sometime(" ^ string_of_formula f^")"
+  | SometimeP(f) ->
+    "sometimep(" ^ string_of_formula f^")"
   | Next(f) ->
     "next(" ^ string_of_formula f^")"
   | Until(f,g) ->
@@ -201,7 +205,9 @@ let rec isDisjunctive form =
 (* Does the formula start with a temporal operator? *)
 let isTemporal formula = match formula with
    | Always(_) -> true
+   | AlwaysP(_) -> true
    | Sometime(_) -> true
+   | SometimeP(_) -> true
    | Next(_) -> true
    | Until(_,_) -> true
    | Unless(_,_) -> true
@@ -267,6 +273,8 @@ let rec process formula fn  =
   | Exists(v, f) -> exceptL v (process f fn)
   | Always(f) -> process f fn
   | Sometime(f) -> process f fn
+  | AlwaysP(f) -> process f fn
+  | SometimeP(f) -> process f fn
   | Next(f) -> process f fn
   | Until(f, g) -> union (process f fn) (process g fn)
   | Unless(f, g) -> union (process f fn) (process g fn)
@@ -298,6 +306,8 @@ let rec getAtoms formula  =
   | Exists(v, f) -> (getAtoms f)
   | Always(f) -> (getAtoms f)
   | Sometime(f) -> (getAtoms f)
+  | AlwaysP(f) -> (getAtoms f)
+  | SometimeP(f) -> (getAtoms f)
   | Next(f) -> (getAtoms f)
   | Until(f, g) -> union (getAtoms f) (getAtoms g)
   | Unless(f, g) -> union (getAtoms f) (getAtoms g)
@@ -320,6 +330,8 @@ let rec nnf = function
   | Exists(v,f) -> Exists(v, nnf f)
   | Always(f) -> Always(nnf f)
   | Sometime(f) -> Sometime(nnf f)
+  | AlwaysP(f) -> AlwaysP(nnf f)
+  | SometimeP(f) -> SometimeP(nnf f)
   | Next(f) -> Next(nnf f)
   | Until(f,g) -> Until(nnf f, nnf g)
   | Unless(f,g) -> Unless(nnf f, nnf g)
@@ -341,6 +353,8 @@ and
   | Exists(v,f) -> Forall (v, negate f)
   | Always(f) -> Sometime(negate f)
   | Sometime(f) -> Always(negate f)
+  | AlwaysP(f) -> SometimeP(negate f)
+  | SometimeP(f) -> AlwaysP(negate f)
   | Next(f) -> Next(negate f)
   | Until(f,g) -> Unless(negate g,And(negate f, negate g))
   | Unless(f,g) -> Until(negate g, And(negate f, negate g))
@@ -355,21 +369,21 @@ and
 let rec elementarySimplify = function
     (* Jenssen simplifications *)
     | Not(False) -> debug "1 "; 
- 	True
+   	    True
     | Not(True)   -> debug "2 "; 
- 	False
+ 	    False
     | Next(False) -> debug "3 "; 
- 	False
+ 	    False
     | Next(True)  -> debug "4 "; 
- 	True
+ 	    True
     | Sometime(False) -> debug "5 "; 
- 	False
+ 	    False
     | Sometime(True) -> debug "6 "; 
- 	True
+ 	    True
     | Always(False) -> debug "7 "; 
- 	False
+ 	    False
     | Always(True) -> debug "8 "; 
- 	True
+ 	    True
     | Forall(_, True) -> debug "75"; 
         True
     | Forall(_, False) -> debug "76";
@@ -381,152 +395,157 @@ let rec elementarySimplify = function
     (*| Sometime(Next(f)) -> debug " "; 
  Next(Sometime(f)) -- same number of clauses*)
     | Sometime(Sometime(f)) -> debug "9 "; 
- 	Sometime(f)
+ 	    Sometime(f)
     | Sometime(Always(Sometime(f))) -> debug "10 "; 
- 	Always(Sometime(f))
+ 	    Always(Sometime(f))
     | Sometime(Until(f,g)) -> debug "11 "; 
- 	Sometime(g)
+ 	    Sometime(g)
     (*| Always(Next(f)) -> debug " "; 
  Next(Always(f)) -- same number of clauses *)
     | Always(Always(f)) -> debug "12 "; 
- 	Always(f)
+ 	    Always(f)
     | Always(Sometime(Always(f))) -> debug "13 "; 
- 	Sometime(Always(f))
-    | Always(Until(f,g)) -> debug "14 "; 
- 	Always(Or((f), (g)))
+ 	    Sometime(Always(f))
+     (*changed from Until to Unless!!!*)
+    | Always(Unless(f,g)) -> debug "14 "; 
+ 	    Always(Or((f), (g)))
     (* *)
     | Until(False, f) -> debug "15 "; 
- 	f
+ 	    f
     | Until(f, False) -> debug "16 "; 
- 	False
+ 	    False
     | Until(True, f) -> debug "17 "; 
- 	Sometime(f)
+ 	    Sometime(f)
     | Until(f, True) -> debug "18 "; 
- 	True
-    | Until(Next(f), Next(g)) -> debug "19 "; 
- 	Next(Until((f), (g))) (* one clause gained *)
+ 	    True
+    | Until(Next(f), Next(g)) -> debug ("19 :  " ^ (string_of_formula f) ^ " : " ^ (string_of_formula g)); 
+ 	    Next(Until((f), (g))) (* one clause gained *)
     | Until(f, Sometime(g)) -> debug "20 "; 
- 	Sometime(g)
-    | Until(p, q) when p=(negate q) -> debug "21 "; 
- 	Sometime(q)
+ 	    Sometime(g)
+    | Until(p, q) when p=(negate q) -> debug ("21 : p = " ^ (string_of_formula p) ^ " : q = " ^ (string_of_formula q)); 
+	    Sometime(q)
+(*
     | Until(p, q) when q=(negate p) -> debug "22 "; 
- 	Sometime(p)
+ 	    Sometime(p)
+*)
     | Until(f,g) when f=g -> debug "23 "; 
- 	f
+ 	    f
     | Unless(False, f) -> debug "24 "; 
- 	f
+ 	    f
     | Unless(f, False) -> debug "25 "; 
- 	Always(f)
+ 	    Always(f)
     | Unless(True, f) -> debug "26 "; 
- 	True
+ 	    True
     | Unless(f, True) -> debug "27 "; 
- 	True
+ 	    True
     | Unless(Next(f), Next(g)) -> debug "28 "; 
- 	Next(Unless((f), (g))) (* one clause gained *)
+ 	    Next(Unless((f), (g))) (* one clause gained *)
     | Unless(Always(f), g) -> debug "29 "; 
- 	Or((Always(f)), ((g)))
+ 	    Or((Always(f)), ((g)))
     | Unless(p, q) when p=(negate q) -> debug "30 "; 
- 	True
+ 	    True
+(*
     | Unless(p, q) when q=(negate p) -> debug "31 "; 
  	True
+*)
     | Unless(f,g) when f=g -> debug "32 "; 
- 	f
+ 	    f
     (* *)
     | And(False, f) -> debug "33 "; 
- 	False
+ 	    False
     | And(True, f) -> debug "34 "; 
- 	f
+ 	    f
     | And(f, False) -> debug "35 "; 
- 	False
+ 	    False
     | And(f, True) -> debug "36 "; 
-  	f
+  	    f
     | And(Next(f), Next(g)) -> debug "37 "; 
- 	Next(And((f), (g))) (* 2 clauses gained *)
+ 	    Next(And((f), (g))) (* 2 clauses gained *)
     | And(Always(f), Always(g)) -> debug "38 "; 
- 	Always(And((f), (g))) (* 2 clauses gained *)
+ 	    Always(And((f), (g))) (* 2 clauses gained *)
     | And(p, q) when p=q -> debug "39 "; 
-  	p 
+  	    p 
     | And(p, q) when p=(negate q) -> debug "40 "; 
-  	False
+  	    False
     | And(p, q) when q=(negate p) -> debug "41 "; 
-  	False
+  	    False
     | Or(False, f) -> debug "42 "; 
- 	f
+ 	    f
     | Or(True, f) -> debug "43 "; 
- 	True
+ 	    True
     | Or(f, False) -> debug "44 "; 
- 	f
+ 	    f
     | Or(f, True) -> debug "45 "; 
- 	True
+ 	    True
     | Or(Next(f), Next(g)) -> debug "46 "; 
- 	Next(Or((f),(g))) (* 2 clauses gained *)
+ 	    Next(Or((f),(g))) (* 2 clauses gained *)
     | Or(Sometime(f), Sometime(g)) -> debug "47 "; 
- 	Sometime(Or((f), (g))) (* 2 clauses gained*)
+ 	    Sometime(Or((f), (g))) (* 2 clauses gained*)
     | Or(p, q) when p=q -> debug "48 "; 
- 	p
+ 	    p
     | Or(p, q) when p=(negate q) -> debug "49 "; 
- 	True
+ 	    True
     | Or(p, q) when q=(negate p) -> debug "50 "; 
- 	True
+ 	    True
     (* Trying to "normalise" subformulae *)
     | And(f,g) when 
         ((match g with And(_,_) -> false | _ -> true )&&
 	 (myLess g f)) 
-	-> debug "51 "; 
-  	And(g,f)
+	-> debug ("51 : AND : " ^ (string_of_formula f ) ^ " : " ^ (string_of_formula g)); 
+  	    And(g,f)
     | Or(f,g) when 
         ((match g with Or(_,_) -> false | _ -> true )&&
 	 (myLess g f)) 
 	-> debug "52 "; 
-  	Or(g,f)
+  	    Or(g,f)
     | And(And(f,g), h) -> debug "53 "; 
- 	And(f, And(g,h))
+ 	    And(f, And(g,h))
     | Or(Or(f,g), h) -> debug "54 "; 
- 	Or(f, Or(g,h))
+ 	    Or(f, Or(g,h))
     | And(f, And(g,h)) when (myLess g f) -> debug "55 "; 
- 	And(g, And(f,h))
+ 	    And(g, And(f,h))
     | Or(f, Or(g,h)) when (myLess g f) -> debug "56 "; 
- 	Or(g, Or(f,h))
+ 	    Or(g, Or(f,h))
     (* *)
     | And(p, And(q,r)) when p=q -> debug "57 "; 
-  	And(p,r)
+  	    And(p,r)
     | And(p, And(q,r)) when p=(negate q) -> debug "58 "; 
-  	False
+  	    False
     | And(p, And(q,r)) when q=(negate p) -> debug "59 "; 
-  	False
+  	    False
     | Or(p, Or(q,r)) when p=q -> debug "60 "; 
-  	Or(p,r)
+  	    Or(p,r)
     | Or(p, Or(q,r)) when p=(negate q) -> debug "61 "; 
-  	True
+  	    True
     | Or(p, Or(q,r)) when q=(negate p) -> debug "62 "; 
-  	True
+  	    True
     (* none of the above worked *)
     (* go  inside *)
     | And(f,g) -> debug "63 "; 
- 	And(elementarySimplify f, elementarySimplify g)
+ 	    And(elementarySimplify f, elementarySimplify g)
     | Or(f,g) -> debug "64 "; 
- 	Or(elementarySimplify f, elementarySimplify g)
+ 	    Or(elementarySimplify f, elementarySimplify g)
     | Implies(f,g) -> debug "65 "; 
- 	Implies(elementarySimplify f, elementarySimplify g)
+ 	    Implies(elementarySimplify f, elementarySimplify g)
     | Not(f) -> debug "66 "; 
- 	Not(elementarySimplify f)
+ 	    Not(elementarySimplify f)
     | Forall(v, f) -> debug "67 "; 
- 	Forall(v, elementarySimplify f)
+ 	    Forall(v, elementarySimplify f)
     | Exists(v, f) -> debug "68 "; 
- 	Exists(v, elementarySimplify f)
+ 	    Exists(v, elementarySimplify f)
     | Always(f) -> debug "69 "; 
- 	Always(elementarySimplify f)
+ 	    Always(elementarySimplify f)
     | Sometime(f) -> debug "70 "; 
- 	Sometime(elementarySimplify f)
-    | Next(f) -> debug "71 "; 
- 	Next(elementarySimplify f)
-    | Until(f,g) -> debug "72 "; 
- 	Until(elementarySimplify f, elementarySimplify g)
-    | Unless(f,g) -> debug "73 "; 
- 	Unless(elementarySimplify f,elementarySimplify g)
+ 	    Sometime(elementarySimplify f)
+    | Next(f) -> debug ("71 : " ^ (string_of_formula f)); 
+ 	    Next(elementarySimplify f)
+    | Until(f,g) -> debug ("72 : UNTIL : " ^ (string_of_formula f) ^ " : " ^ (string_of_formula g)); 
+ 	    Until(elementarySimplify f, elementarySimplify g)
+    | Unless(f,g) -> debug ("73 : " ^  (string_of_formula f) ^ " : " ^  (string_of_formula g)); 
+ 	    Unless(elementarySimplify f,elementarySimplify g)
     (* constants True/False*)
-    | x -> debug "74 "; 
- 	x
+    | x -> debug ("74 : " ^ (string_of_formula x)); 
+ 	    x
     ;;
 
 (* Apply simplification steps while possible *)
@@ -823,6 +842,8 @@ let rec subst f var sk = match f with
     | Exists(v,f) -> Exists(v, subst f var sk)
     | Always(f) -> Always(subst f var sk)
     | Sometime(f) -> Sometime(subst f var sk)
+    | AlwaysP(f) -> AlwaysP(subst f var sk)
+    | SometimeP(f) -> SometimeP(subst f var sk)
     | Next(f) -> Next(subst f var sk)
     | Until(f,g) -> Until(subst f var sk, subst g var sk)
     | Unless(f,g) -> Unless(subst f var sk, subst g var sk)

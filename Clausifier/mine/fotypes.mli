@@ -25,7 +25,9 @@ type formula =  True                                 (* constants *)
 	      | Forall of varlist * formula              (* Quantification*)
 	      | Exists of varlist * formula
 	      | Always of formula                    (* Temporal operators*)
+	      | AlwaysP of formula
 	      | Sometime of formula
+	      | SometimeP of formula
 	      | Next of formula
 	      | Until of formula * formula
 	      | Unless of formula * formula

@@ -51,7 +51,9 @@ rule lexer = parse
   | "!"             {update_pos lexbuf; TOK_FORALL}
   | "?"             {update_pos lexbuf; TOK_EXISTS}
   | "always"        {update_pos lexbuf; TOK_ALWAYS}
+  | "alwaysp"        {update_pos lexbuf; TOK_ALWAYSP}
   | "sometime"      {update_pos lexbuf; TOK_SOMETIME}
+  | "sometimep"      {update_pos lexbuf; TOK_SOMETIMEP}
   | "next"          {update_pos lexbuf; TOK_NEXT}
   | "until"         {update_pos lexbuf; TOK_UNTIL}
   | "unless"        {update_pos lexbuf; TOK_UNLESS}
@@ -61,6 +63,7 @@ rule lexer = parse
   | "hidden"        {error lexbuf "hidden is a reserved word"}
   | "constant"      {error lexbuf "constant is a reserved word"}
   | "NV_V"['a'-'z' 'A'-'Z' '0'-'9' '_' ]*     {error lexbuf "NV_V cannot start any word: reserved"}
+  | "NVV"['a'-'z' 'A'-'Z' '0'-'9' '_' ]*     {error lexbuf "NVV cannot start any word: reserved"}
   | ident           {update_pos lexbuf; TOK_IDENT (Lexing.lexeme lexbuf)}
   | eof             {TOK_EOF}
   | _               {error lexbuf ""}
