@@ -188,6 +188,12 @@ let isLiteral literal = match literal with
    | Literal(_) -> true
    | _ -> false
    ;;
+
+let isTemporalLiteral literal = match literal with
+   | Literal(_) -> true
+   | Next(Literal(_)) -> true
+   | _ -> false
+   ;;
   
 (* Returns true if a formula is a truth constant, literal, or a disjunction of literals  *)
 let rec isDisjunctive form = 
@@ -201,6 +207,7 @@ let rec isDisjunctive form =
    | Exists(v,x) -> isDisjunctive x
    | _ -> false
    ;;
+
 
 (* Does the formula start with a temporal operator? *)
 let isTemporal formula = match formula with
@@ -216,8 +223,9 @@ let isTemporal formula = match formula with
 
 (* True, if the formula does not contain temporal operators *)
 let rec isTemporalFree formula = 
+  (*debug ("isTemporalFree " ^ (string_of_formula formula));*)
   if isTemporal formula
-  then false
+  then ( (*(debug "isTempralFree: returning False1");*) false)
   else match formula with
    | Not x  -> isTemporalFree x
    | And(x,y) -> (isTemporalFree x && isTemporalFree y)
@@ -225,7 +233,7 @@ let rec isTemporalFree formula =
    | Implies(x,y) -> (isTemporalFree x && isTemporalFree y)
    | Forall(v,x)  -> isTemporalFree x
    | Exists (v,x) -> isTemporalFree x
-   | _ -> true (* True/False *)
+   | _ -> (*(debug "isTempralFree: returning True");*) true (* True/False *)
    ;;
 
 (* Ordering on formulas (used in simplifications) *)
@@ -666,156 +674,183 @@ let fodsnfselect form =
 (*                                iP       uP      sP     eP   *)
 (*                                                             *)
 (* ASSUME that formula is in NNF                               *)
-let rec dsnf form =
-  debug (string_of_formula form);
-(*  if isTemporalFree form *)
-(*  then fodsnfselect form *)
-(*  else                   *)
-  if (isSeen form)
-  then (getSeen form,[],[],[])
-  else
-  if isDisjunctive form (* it is also temporal free in this case *)
-  then
-    (form,[],[],[])
-  else
-  match form with
-   (* booleans go first *)
-   | Not x  -> 
-       let (iP,uP,sP,eP) = dsnf x 
-       in (Not(iP), uP,sP,eP)
-   | And(x,y) -> 
-       let (iP1, uP1,sP1,eP1) = dsnf x 
-       and (iP2, uP2,sP2,eP2) = dsnf y 
-       in (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
-(*   | Or(x,y) -> 
-       let (iP1, uP1,sP1,eP1) = dsnf x 
-       and (iP2, uP2,sP2,eP2) = dsnf y 
-       in (Or(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)*)
-    | Or(f, g) when ((not !useFOrenaming) || (isLiteral f) || (isLiteral g)) ->
-      let (iP1, uP1, sP1, eP1) = dsnf f
-      and (iP2, uP2, sP2, eP2) = dsnf g
-      in
-       (Or(iP1, iP2), (union uP1 uP2), (union sP1 sP2), (union eP1 eP2))
-    | Or(f, g) when (!useFOrenaming) (* both are non-litarls & useFOrenaming *) ->
-       let newP = newLiteral (freeVars f)
-       and (iP1, uP1, sP1, eP1) = dsnf f
-       in setSeen iP1 newP ;
-       let (iP2, uP2, sP2, eP2) = dsnf g
-       in
-       (Or(newP, iP2), 
-         (rename newP iP1)::(union uP1 uP2), (union sP1 sP2), (union eP1 eP2))
-   | Implies(x,y) -> 
-       raise Illegal7
-       (*let (iP1, uP1,sP1,eP1) = dsnf x 
-       and (iP2, uP2,sP2,eP2) = dsnf y 
-       in (Implies(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)*)
-   (* Quantifiers *)
-   | Forall(v,y) ->
-       let (iP,uP,sP,eP) = dsnf y 
-       in (Forall(v, iP), uP,sP,eP)
-   | Exists(v,y) -> 
-       let (iP,uP,sP,eP) = dsnf y 
-       in (Exists(v, iP), uP,sP,eP)
-   (* Temporal operators *)
-   | Always(f) -> 
-       let newP = newLiteral (freeVars f)
-        and (iP,uP,sP,eP) = dsnf f  
-       in setSeen (Always(f)) newP ; 
-       (newP, 
-         (rename newP iP)::uP,
-	 (rename newP (Next(newP)))::sP,
-	 eP
-       )
-   | Next(f) -> 
-       let newP = newLiteral (freeVars f)
-       and newQ = newLiteral (freeVars f)
-        and (iP,uP,sP,eP) = dsnf f  
-       in setSeen (Next (f)) newP ;
-       (newP, 
-          (rename newQ iP)::uP,
-	  (rename newP (Next(newQ)))::sP,
-	  eP
-       )
-   | Sometime(f) ->
-       let newP = newLiteral (freeVars f)
-       and newQ = newLiteral (freeVars f)
-        and (iP,uP,sP,eP) = dsnf f  
-       in setSeen (Sometime(f)) newP ;
-       (newP, 
-          (rename newQ iP)::uP,
-          sP,
-	  (rename newP (Sometime(newQ)))::eP
-       )
-   | Until(f,g) -> 
-       if not (isLiteral f)
-       then 
-         let newP = newLiteral (freeVars (Until(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Until(newP, g))
-	    and (iP2,uP2,sP2,eP2) = dsnf (f)
-	 in (iP, 
-	 (rename newP iP2)::(uP@uP2),
-	 sP@sP2, eP@eP2)
-       else if not (isLiteral g)
-       then
-         let newQ = newLiteral (freeVars (Until(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Until(f, newQ))
-	    and (iP2,uP2,sP2,eP2) = dsnf (g)
-	 in (iP, 
-	 (rename newQ iP2)::(uP@uP2),
-	 sP@sP2, eP@eP2)
-       else (* Both f and g are atoms *)
-         let newP = newLiteral (freeVars (Until(f,g)))
-         and newQ = newLiteral (freeVars (Until(f,g)))
-         and (iP1,uP1,sP1,eP1) = dsnf f  
-         and (iP2,uP2,sP2,eP2) = dsnf g  
-         in setSeen (Until(f,g)) newP ;
-	 (newP, 
-	   (
-	     (rename newP (Or(f,g)))::
-	     (rename newP (Or(g,newQ)))::[]
-	   ) @ (union uP1 uP2),
-	   (
-	     (rename newQ (Next(Or(f, g))))::
-	     (rename newQ (Next(Or(newQ, g))))::[]
-	   ) @ (union sP1 sP2),
-	   (rename newP (Sometime g))::(union eP1 eP2)
-	 )
-   | Unless(f,g) ->  (* same as until but without the eventuality. cut-n-paste *)
-       if not (isLiteral f)
-       then 
-         let newP = newLiteral (freeVars (Unless(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Unless(newP, g))
-	    and (iP2,uP2,sP2,eP2) = dsnf (f)
-	 in (iP, 
-	 (rename newP iP2)::(uP@uP2),
-	 sP@sP2,eP@eP2)
-       else if not (isLiteral g)
-       then
-         let newQ = newLiteral (freeVars (Unless(f,g)))
-	 in let (iP,uP,sP,eP) = dsnf (Unless(f, newQ))
-	    and (iP2,uP2,sP2,eP2) = dsnf (g)
-	 in (iP, 
-	 (rename newQ iP2)::(uP@uP2),
-	 sP@sP2,eP@eP2)
-       else (* Both f and g are atoms *)
-         let newP = newLiteral (freeVars (Unless(f,g)))
-         and newQ = newLiteral (freeVars (Unless(f,g)))
-         and (iP1,uP1,sP1,eP1) = dsnf f  
-         and (iP2,uP2,sP2,eP2) = dsnf g  
-         in setSeen (Unless(f,g)) newP ;
-	 (newP, 
-	   (
-	     (rename newP (Or(f,g)))::
-	     (rename newP (Or(g,newQ)))::[]
-	   ) @ (union uP1 uP2),
-	   (
-	     (rename newQ (Next(Or(f, g))))::
-	     (rename newQ (Next(Or(newQ, g))))::[]
-	   ) @(union sP1 sP2),
-	   (union eP1 eP2)
-	 )
-       | _ -> raise Illegal1
-	 ;;
+let rec dsnfWrap form = 
+    debug ("dsnfWrap input: " ^ (string_of_formula form));
+    match form with
+     | f when (isTemporalFree f) -> (f, [], [], [])
+     | And(x,y) -> 
+         let (iP1, uP1,sP1,eP1) = dsnfWrap x 
+         and (iP2, uP2,sP2,eP2) = dsnfWrap y 
+         in (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+     | Always (f) when (isTemporalFree f) -> 
+        (True, [f], [], [])
+
+(* a special treatment for step clauses in the input *)
+     | Always(Or(lhs,rhs)) when 
+          ((isTemporalLiteral lhs) && (isTemporalLiteral rhs)) -> 
+                 (True, [], [Always(Or(lhs,rhs))], [])
+     | Always(Forall(_, (Or(lhs,rhs)))) when 
+          ((isTemporalLiteral lhs) && (isTemporalLiteral rhs)) -> 
+                 (True, [], [Always(Or(lhs,rhs))], [])
+
+(* else use the standard transformations *)
+     | _ -> dsnf form
+
+and dsnf form =
+    debug ("dsnf input: " ^ (string_of_formula form));
+  (*  if isTemporalFree form *)
+  (*  then fodsnfselect form *)
+  (*  else                   *)
+    if (isSeen form)
+    then (getSeen form,[],[],[])
+    else
+    if isDisjunctive form (* it is also temporal free in this case *)
+    then
+      (form,[],[],[])
+    else
+    match form with
+     (* booleans go first *)
+     | Not x  -> 
+         let (iP,uP,sP,eP) = dsnf x 
+         in (Not(iP), uP,sP,eP)
+     | And(x,y) -> 
+         let (iP1, uP1,sP1,eP1) = dsnf x 
+         and (iP2, uP2,sP2,eP2) = dsnf y 
+         in (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+  (*   | Or(x,y) -> 
+         let (iP1, uP1,sP1,eP1) = dsnf x 
+         and (iP2, uP2,sP2,eP2) = dsnf y 
+         in (Or(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)*)
+      | Or(f, g) when ((not !useFOrenaming) || (isLiteral f) || (isLiteral g)) ->
+        let (iP1, uP1, sP1, eP1) = dsnf f
+        and (iP2, uP2, sP2, eP2) = dsnf g
+        in
+         (Or(iP1, iP2), (union uP1 uP2), (union sP1 sP2), (union eP1 eP2))
+      | Or(f, g) when (!useFOrenaming) (* both are non-litarls & useFOrenaming *) ->
+         let newP = newLiteral (freeVars f)
+         and (iP1, uP1, sP1, eP1) = dsnf f
+         in setSeen iP1 newP ;
+         let (iP2, uP2, sP2, eP2) = dsnf g
+         in
+         (Or(newP, iP2), 
+           (rename newP iP1)::(union uP1 uP2), (union sP1 sP2), (union eP1 eP2))
+     | Implies(x,y) -> 
+         raise Illegal7
+         (*let (iP1, uP1,sP1,eP1) = dsnf x 
+         and (iP2, uP2,sP2,eP2) = dsnf y 
+         in (Implies(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)*)
+     (* Quantifiers *)
+     | Forall(v,y) ->
+         let (iP,uP,sP,eP) = dsnf y 
+         in (Forall(v, iP), uP,sP,eP)
+     | Exists(v,y) -> 
+         let (iP,uP,sP,eP) = dsnf y 
+         in (Exists(v, iP), uP,sP,eP)
+     (* Temporal operators *)
+     | Always(f) -> 
+         let newP = newLiteral (freeVars f)
+          and (iP,uP,sP,eP) = dsnf f  
+         in setSeen (Always(f)) newP ; 
+         (newP, 
+           (rename newP iP)::uP,
+  	 (rename newP (Next(newP)))::sP,
+  	 eP
+         )
+     | Next(f) -> 
+         let newP = newLiteral (freeVars f)
+         and newQ = 
+           ( 
+             if (isLiteral f) then f
+              else (newLiteral (freeVars f))
+           )
+          and (iP,uP,sP,eP) = dsnf f  
+         in setSeen (Next (f)) newP ;
+         (newP, 
+           (if (isLiteral f) then uP else
+            (rename newQ iP)::uP),
+  	  (rename newP (Next(newQ)))::sP,
+  	  eP
+         )
+     | Sometime(f) ->
+         let newP = newLiteral (freeVars f)
+         and newQ = newLiteral (freeVars f)
+          and (iP,uP,sP,eP) = dsnf f  
+         in setSeen (Sometime(f)) newP ;
+         (newP, 
+            (rename newQ iP)::uP,
+            sP,
+  	  (rename newP (Sometime(newQ)))::eP
+         )
+     | Until(f,g) -> 
+         if not (isLiteral f)
+         then 
+           let newP = newLiteral (freeVars (Until(f,g)))
+  	 in let (iP,uP,sP,eP) = dsnf (Until(newP, g))
+  	    and (iP2,uP2,sP2,eP2) = dsnf (f)
+  	 in (iP, 
+  	 (rename newP iP2)::(uP@uP2),
+  	 sP@sP2, eP@eP2)
+         else if not (isLiteral g)
+         then
+           let newQ = newLiteral (freeVars (Until(f,g)))
+  	 in let (iP,uP,sP,eP) = dsnf (Until(f, newQ))
+  	    and (iP2,uP2,sP2,eP2) = dsnf (g)
+  	 in (iP, 
+  	 (rename newQ iP2)::(uP@uP2),
+  	 sP@sP2, eP@eP2)
+         else (* Both f and g are atoms *)
+           let newP = newLiteral (freeVars (Until(f,g)))
+           and newQ = newLiteral (freeVars (Until(f,g)))
+           and (iP1,uP1,sP1,eP1) = dsnf f  
+           and (iP2,uP2,sP2,eP2) = dsnf g  
+           in setSeen (Until(f,g)) newP ;
+  	 (newP, 
+  	   (
+  	     (rename newP (Or(f,g)))::
+  	     (rename newP (Or(g,newQ)))::[]
+  	   ) @ (union uP1 uP2),
+  	   (
+  	     (rename newQ (Next(Or(f, g))))::
+  	     (rename newQ (Next(Or(newQ, g))))::[]
+  	   ) @ (union sP1 sP2),
+  	   (rename newP (Sometime g))::(union eP1 eP2)
+  	 )
+     | Unless(f,g) ->  (* same as until but without the eventuality. cut-n-paste *)
+         if not (isLiteral f)
+         then 
+           let newP = newLiteral (freeVars (Unless(f,g)))
+  	 in let (iP,uP,sP,eP) = dsnf (Unless(newP, g))
+  	    and (iP2,uP2,sP2,eP2) = dsnf (f)
+  	 in (iP, 
+  	 (rename newP iP2)::(uP@uP2),
+  	 sP@sP2,eP@eP2)
+         else if not (isLiteral g)
+         then
+           let newQ = newLiteral (freeVars (Unless(f,g)))
+  	 in let (iP,uP,sP,eP) = dsnf (Unless(f, newQ))
+  	    and (iP2,uP2,sP2,eP2) = dsnf (g)
+  	 in (iP, 
+  	 (rename newQ iP2)::(uP@uP2),
+  	 sP@sP2,eP@eP2)
+         else (* Both f and g are atoms *)
+           let newP = newLiteral (freeVars (Unless(f,g)))
+           and newQ = newLiteral (freeVars (Unless(f,g)))
+           and (iP1,uP1,sP1,eP1) = dsnf f  
+           and (iP2,uP2,sP2,eP2) = dsnf g  
+           in setSeen (Unless(f,g)) newP ;
+  	 (newP, 
+  	   (
+  	     (rename newP (Or(f,g)))::
+  	     (rename newP (Or(g,newQ)))::[]
+  	   ) @ (union uP1 uP2),
+  	   (
+  	     (rename newQ (Next(Or(f, g))))::
+  	     (rename newQ (Next(Or(newQ, g))))::[]
+  	   ) @(union sP1 sP2),
+  	   (union eP1 eP2)
+  	 )
+         | _ -> raise Illegal1
+;;
 
 
 
@@ -950,7 +985,9 @@ let const var = Skolem("constant", [var]) ;;
 (* Given a step clause of the form P(x) => \next Q(x) returns a list of *)
 (* two clauses                                                          *)
 (* P(x) => \next Q(hidden(x)) and P(const(x)) => \next Q(const(x)       *)
-let foStepClause clause = match clause with
+let foStepClause clause = 
+ debug ("foStepClause clause = " ^ (string_of_formula clause));
+ match clause with
   | Always(Or(lhs,rhs)) ->
    let varlist = freeVars clause
    in 

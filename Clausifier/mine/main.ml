@@ -66,7 +66,7 @@ let _ =
           output_string !outx (string_of_formula simplified^"\n"); 
 	  flush !outx
 	end;
-	let (iP,uP,sP,eP) = dsnf simplified in
+	let (iP,uP,sP,eP) = dsnfWrap simplified in
         if !verbose then begin
 	output_string !outx "After transformations, the DSNF is\n";
 	output_string !outx "iP = {\n";
@@ -109,9 +109,12 @@ let _ =
 	and scstringAux = string_of_s_clauses clausesSP 
 	and ecstringAux = string_of_e_clauses clausesEP in
 	(* Add commas depending on whether the next string is empty *)
-	let icstring = if String.length ucstringAux = 0 then icstringAux
+	let icstring = if ((String.length ucstringAux = 0) ||
+                   (String.length icstringAux = 0)) then icstringAux
 	                                                else icstringAux ^",\n"
-	and ucstring = if String.length scstringAux = 0 then ucstringAux
+	and ucstring = if ((String.length scstringAux = 0) || 
+             (((String.length ucstringAux)+(String.length icstringAux)) = 0 ))
+                                                    then ucstringAux
 	                                                else ucstringAux ^",\n"
 	and scstring = if String.length ecstringAux = 0 then scstringAux
 	                                                else scstringAux ^",\n"

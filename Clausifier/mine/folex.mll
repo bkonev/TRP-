@@ -31,9 +31,12 @@ let error buf callerID =
 
 let spaces = [ ' ' '\t' '\r']
 let ident = ['a'-'z' 'A'-'Z']['a'-'z' 'A'-'Z' '0'-'9' '_' ]*
+let comment = (';'(_#'\n')*)
+
 
 rule lexer = parse
     spaces          {update_pos lexbuf; lexer lexbuf} (* Eat up spaces/endlines *)
+  | comment         {update_pos lexbuf; lexer lexbuf}
   | '\n'            {update_line lexbuf; lexer lexbuf}
   | "("             {update_pos lexbuf; TOK_LPAR}
   | ")"             {update_pos lexbuf; TOK_RPAR}
