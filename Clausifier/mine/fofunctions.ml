@@ -403,53 +403,53 @@ let rec elementarySimplify = function
     (*| Sometime(Next(f)) -> debug " "; 
  Next(Sometime(f)) -- same number of clauses*)
     | Sometime(Sometime(f)) -> debug "9 "; 
- 	    Sometime(f)
+ 	    Sometime(elementarySimplify f)
     | Sometime(Always(Sometime(f))) -> debug "10 "; 
- 	    Always(Sometime(f))
+ 	    Always(Sometime(elementarySimplify f))
     | Sometime(Until(f,g)) -> debug "11 "; 
- 	    Sometime(g)
+ 	    Sometime(elementarySimplify g)
     (*| Always(Next(f)) -> debug " "; 
  Next(Always(f)) -- same number of clauses *)
     | Always(Always(f)) -> debug "12 "; 
- 	    Always(f)
+ 	    Always(elementarySimplify f)
     | Always(Sometime(Always(f))) -> debug "13 "; 
- 	    Sometime(Always(f))
+ 	    Sometime(Always(elementarySimplify f))
      (*changed from Until to Unless!!!*)
     | Always(Unless(f,g)) -> debug "14 "; 
- 	    Always(Or((f), (g)))
+ 	    Always(Or((elementarySimplify f), (elementarySimplify g)))
     (* *)
     | Until(False, f) -> debug "15 "; 
- 	    f
+ 	    elementarySimplify f
     | Until(f, False) -> debug "16 "; 
  	    False
     | Until(True, f) -> debug "17 "; 
- 	    Sometime(f)
+ 	    Sometime(elementarySimplify f)
     | Until(f, True) -> debug "18 "; 
  	    True
     | Until(Next(f), Next(g)) -> debug ("19 :  " ^ (string_of_formula f) ^ " : " ^ (string_of_formula g)); 
- 	    Next(Until((f), (g))) (* one clause gained *)
+ 	    Next(Until((elementarySimplify f), (elementarySimplify g))) (* one clause gained *)
     | Until(f, Sometime(g)) -> debug "20 "; 
- 	    Sometime(g)
+ 	    Sometime(elementarySimplify g)
     | Until(p, q) when p=(negate q) -> debug ("21 : p = " ^ (string_of_formula p) ^ " : q = " ^ (string_of_formula q)); 
-	    Sometime(q)
+	    Sometime(elementarySimplify q)
 (*
     | Until(p, q) when q=(negate p) -> debug "22 "; 
  	    Sometime(p)
 *)
     | Until(f,g) when f=g -> debug "23 "; 
- 	    f
+ 	    elementarySimplify f
     | Unless(False, f) -> debug "24 "; 
- 	    f
+ 	    elementarySimplify f
     | Unless(f, False) -> debug "25 "; 
- 	    Always(f)
+ 	    Always(elementarySimplify f)
     | Unless(True, f) -> debug "26 "; 
  	    True
     | Unless(f, True) -> debug "27 "; 
  	    True
     | Unless(Next(f), Next(g)) -> debug "28 "; 
- 	    Next(Unless((f), (g))) (* one clause gained *)
+ 	    Next(Unless((elementarySimplify f), (elementarySimplify g))) (* one clause gained *)
     | Unless(Always(f), g) -> debug "29 "; 
- 	    Or((Always(f)), ((g)))
+ 	    Or((Always(elementarySimplify f)), ((elementarySimplify g)))
     | Unless(p, q) when p=(negate q) -> debug "30 "; 
  	    True
 (*
@@ -457,40 +457,40 @@ let rec elementarySimplify = function
  	True
 *)
     | Unless(f,g) when f=g -> debug "32 "; 
- 	    f
+ 	    elementarySimplify f
     (* *)
     | And(False, f) -> debug "33 "; 
  	    False
     | And(True, f) -> debug "34 "; 
- 	    f
+ 	    elementarySimplify f
     | And(f, False) -> debug "35 "; 
  	    False
     | And(f, True) -> debug "36 "; 
-  	    f
+  	    elementarySimplify f
     | And(Next(f), Next(g)) -> debug "37 "; 
- 	    Next(And((f), (g))) (* 2 clauses gained *)
+ 	    Next(And((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained *)
     | And(Always(f), Always(g)) -> debug "38 "; 
- 	    Always(And((f), (g))) (* 2 clauses gained *)
+ 	    Always(And((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained *)
     | And(p, q) when p=q -> debug "39 "; 
-  	    p 
+  	    elementarySimplify p 
     | And(p, q) when p=(negate q) -> debug "40 "; 
   	    False
     | And(p, q) when q=(negate p) -> debug "41 "; 
   	    False
     | Or(False, f) -> debug "42 "; 
- 	    f
+ 	    elementarySimplify f
     | Or(True, f) -> debug "43 "; 
  	    True
     | Or(f, False) -> debug "44 "; 
- 	    f
+ 	    elementarySimplify f
     | Or(f, True) -> debug "45 "; 
  	    True
     | Or(Next(f), Next(g)) -> debug "46 "; 
- 	    Next(Or((f),(g))) (* 2 clauses gained *)
+ 	    Next(Or((elementarySimplify f),(elementarySimplify g))) (* 2 clauses gained *)
     | Or(Sometime(f), Sometime(g)) -> debug "47 "; 
- 	    Sometime(Or((f), (g))) (* 2 clauses gained*)
+ 	    Sometime(Or((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained*)
     | Or(p, q) when p=q -> debug "48 "; 
- 	    p
+ 	    elementarySimplify p
     | Or(p, q) when p=(negate q) -> debug "49 "; 
  	    True
     | Or(p, q) when q=(negate p) -> debug "50 "; 
@@ -500,29 +500,29 @@ let rec elementarySimplify = function
         ((match g with And(_,_) -> false | _ -> true )&&
 	 (myLess g f)) 
 	-> debug ("51 : AND : " ^ (string_of_formula f ) ^ " : " ^ (string_of_formula g)); 
-  	    And(g,f)
+  	    And(elementarySimplify g, elementarySimplify f)
     | Or(f,g) when 
         ((match g with Or(_,_) -> false | _ -> true )&&
 	 (myLess g f)) 
 	-> debug "52 "; 
-  	    Or(g,f)
+  	    Or(elementarySimplify g, elementarySimplify f)
     | And(And(f,g), h) -> debug "53 "; 
  	    And(f, And(g,h))
     | Or(Or(f,g), h) -> debug "54 "; 
- 	    Or(f, Or(g,h))
+ 	    Or(elementarySimplify f, Or(elementarySimplify g,elementarySimplify h))
     | And(f, And(g,h)) when (myLess g f) -> debug "55 "; 
- 	    And(g, And(f,h))
+ 	    And(elementarySimplify g, And(elementarySimplify f,elementarySimplify h))
     | Or(f, Or(g,h)) when (myLess g f) -> debug "56 "; 
- 	    Or(g, Or(f,h))
+ 	    Or(elementarySimplify g, Or(elementarySimplify f, elementarySimplify h))
     (* *)
     | And(p, And(q,r)) when p=q -> debug "57 "; 
-  	    And(p,r)
+  	    And(elementarySimplify p,elementarySimplify r)
     | And(p, And(q,r)) when p=(negate q) -> debug "58 "; 
   	    False
     | And(p, And(q,r)) when q=(negate p) -> debug "59 "; 
   	    False
     | Or(p, Or(q,r)) when p=q -> debug "60 "; 
-  	    Or(p,r)
+  	    Or(elementarySimplify p,elementarySimplify r)
     | Or(p, Or(q,r)) when p=(negate q) -> debug "61 "; 
   	    True
     | Or(p, Or(q,r)) when q=(negate p) -> debug "62 "; 
