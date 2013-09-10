@@ -14,7 +14,7 @@ exception NonMonodic;;
 (*                       DEBUGGING                                *)
 (******************************************************************)
 (* choose either of the following definitions *)
-(*let debug str = print_string (str ^ "\n");;*)
+(*let debug str = print_string (str); print_newline ();;*)
 let debug str = ();;
 
 
@@ -63,8 +63,8 @@ let rec union l1 l2 =
 (* a list of variables to string *)
 let rec string_of_v_list = function
  | [] -> ""
- | head::[] -> head
- | head::tail -> head ^ ", " ^ string_of_v_list tail
+ | head::[] ->    head
+ | head::tail ->  head ^ ", " ^ string_of_v_list tail
  ;;
 
 (* a list of arguments to string *)
@@ -85,41 +85,41 @@ let rec string_of_a_list = function
 
 (* Formula to string *)
 let rec string_of_formula = function
-  | True -> "True"
-  | False -> "False"
-  | Literal(Atom(a,v)) -> 
+  | True -> (*debug("sof 1");*) "True"
+  | False -> (*debug("sof 2");*) "False"
+  | Literal(Atom(a,v)) -> (*debug("sof 3 " ^ a);*) 
      if List.length v = 0 
      then a
      else (a ^ "("^ string_of_a_list v ^")")
-  | Literal(NotAtom(a,v)) -> 
+  | Literal(NotAtom(a,v)) -> (*debug("sof 4");*)
      if List.length v = 0 
      then "not "^a
      else ("not " ^ a ^ "("^ string_of_a_list v ^")")
-  | And(f,g) -> 
+  | And(f,g) ->(*debug("sof 5");*) 
      "("^string_of_formula f ^ " & " ^ string_of_formula g^")"
-  | Or(f,g) -> 
+  | Or(f,g) -> (*debug("sof 6");*)
      "("^string_of_formula f ^ " | " ^ string_of_formula g^")"
-  | Implies(f,g) -> 
+  | Implies(f,g) -> (*debug("sof 7");*)
     "("^string_of_formula f ^ " => " ^ string_of_formula g^")"
-  | Not(f) ->  
+  | Not(f) -> (*debug("sof 8");*) 
     "not (" ^ string_of_formula f^")"
-  | Forall(v,f) ->
+  | Forall(v,f) ->(*debug("sof 9");*)
     "![" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
-  | Exists(v,f) ->
+  | Exists(v,f) -> (*debug("sof 10");*)
     "?[" ^ string_of_v_list v ^"](" ^ string_of_formula f^")"
-  | Always(f) ->
+  | Always(f) -> (*debug("sof 11");*)
     "always(" ^ string_of_formula f^")"
-  | AlwaysP(f) ->
+  | AlwaysP(f) -> (*debug("sof 12");*)
     "alwaysp(" ^ string_of_formula f^")"
-  | Sometime(f) ->
+  | Sometime(f) -> (*debug("sof 13");*)
     "sometime(" ^ string_of_formula f^")"
-  | SometimeP(f) ->
+  | SometimeP(f) -> (*debug("sof 14");*)
     "sometimep(" ^ string_of_formula f^")"
-  | Next(f) ->
+  | Next(f) -> (*debug("sof 15");*)
     "next(" ^ string_of_formula f^")"
-  | Until(f,g) ->
+  | Until(f,g) -> (*debug("sof 16");*)
     "("^string_of_formula f ^ " until " ^ string_of_formula g^")"
-  | Unless(f,g) ->
+  | Unless(f,g) -> (*debug("sof 17");*)
     "("^ string_of_formula f ^ " unless " ^ string_of_formula g^")"
   ;;
 
@@ -344,7 +344,7 @@ let rec nnf = function
   | Until(f,g) -> Until(nnf f, nnf g)
   | Unless(f,g) -> Unless(nnf f, nnf g)
 and
-   negate = function
+   negate form = debug("negate called: " ^ (string_of_formula form)); match form with
   | True -> False
   | False -> True
   | Literal(l) ->
@@ -364,7 +364,7 @@ and
   | AlwaysP(f) -> SometimeP(negate f)
   | SometimeP(f) -> AlwaysP(negate f)
   | Next(f) -> Next(negate f)
-  | Until(f,g) -> Unless(negate g,And(negate f, negate g))
+  | Until(f,g) -> debug("f = "^(string_of_formula f) ^ "   g = " ^ (string_of_formula g)); Unless(negate g,And(negate f, negate g))
   | Unless(f,g) -> Until(negate g, And(negate f, negate g))
  ;;
 
@@ -374,7 +374,8 @@ and
 (******************************************************************)
 
 (* Apply one simplification step *)
-let rec elementarySimplify = function
+let rec elementarySimplify form = debug ("elementarySimplify called with " ^(string_of_formula form)); 
+match form with
     (* Jenssen simplifications *)
     | Not(False) -> debug "1 "; 
    	    True
@@ -426,11 +427,11 @@ let rec elementarySimplify = function
  	    Sometime(elementarySimplify f)
     | Until(f, True) -> debug "18 "; 
  	    True
-    | Until(Next(f), Next(g)) -> debug ("19 :  " ^ (string_of_formula f) ^ " : " ^ (string_of_formula g)); 
+    | Until(Next(f), Next(g)) -> debug ("19: "); debug((string_of_formula f) ^ " : " ^ (string_of_formula g)); 
  	    Next(Until((elementarySimplify f), (elementarySimplify g))) (* one clause gained *)
     | Until(f, Sometime(g)) -> debug "20 "; 
  	    Sometime(elementarySimplify g)
-    | Until(p, q) when p=(negate q) -> debug ("21 : p = " ^ (string_of_formula p) ^ " : q = " ^ (string_of_formula q)); 
+    | Until(p, q) when debug("c1"); ((isTemporalLiteral p )&& (isTemporalLiteral q) && (p=(negate q))) -> debug ("21 : p = "); debug((string_of_formula p) ^ " : q = " ^ (string_of_formula q)); 
 	    Sometime(elementarySimplify q)
 (*
     | Until(p, q) when q=(negate p) -> debug "22 "; 
@@ -450,7 +451,7 @@ let rec elementarySimplify = function
  	    Next(Unless((elementarySimplify f), (elementarySimplify g))) (* one clause gained *)
     | Unless(Always(f), g) -> debug "29 "; 
  	    Or((Always(elementarySimplify f)), ((elementarySimplify g)))
-    | Unless(p, q) when p=(negate q) -> debug "30 "; 
+    | Unless(p, q) when ((isTemporalLiteral p )&& (isTemporalLiteral q) && p=(negate q)) -> debug "30 "; 
  	    True
 (*
     | Unless(p, q) when q=(negate p) -> debug "31 "; 
@@ -499,7 +500,7 @@ let rec elementarySimplify = function
     | And(f,g) when 
         ((match g with And(_,_) -> false | _ -> true )&&
 	 (myLess g f)) 
-	-> debug ("51 : AND : " ^ (string_of_formula f ) ^ " : " ^ (string_of_formula g)); 
+	-> debug ("51 : AND : "); debug ((string_of_formula f ) ^ " : " ^ (string_of_formula g)); 
   	    And(elementarySimplify g, elementarySimplify f)
     | Or(f,g) when 
         ((match g with Or(_,_) -> false | _ -> true )&&
@@ -507,7 +508,7 @@ let rec elementarySimplify = function
 	-> debug "52 "; 
   	    Or(elementarySimplify g, elementarySimplify f)
     | And(And(f,g), h) -> debug "53 "; 
- 	    And(f, And(g,h))
+ 	    And(elementarySimplify f, And(elementarySimplify g, elementarySimplify h))
     | Or(Or(f,g), h) -> debug "54 "; 
  	    Or(elementarySimplify f, Or(elementarySimplify g,elementarySimplify h))
     | And(f, And(g,h)) when (myLess g f) -> debug "55 "; 
@@ -545,26 +546,27 @@ let rec elementarySimplify = function
  	    Always(elementarySimplify f)
     | Sometime(f) -> debug "70 "; 
  	    Sometime(elementarySimplify f)
-    | Next(f) -> debug ("71 : " ^ (string_of_formula f)); 
+    | Next(f) -> debug ("71 : "); debug((string_of_formula f)); 
  	    Next(elementarySimplify f)
-    | Until(f,g) -> debug ("72 : UNTIL : " ^ (string_of_formula f) ^ " : " ^ (string_of_formula g)); 
+    | Until(f,g) -> debug ("72 : UNTIL : "); debug((string_of_formula f) ^ " : " ^ (string_of_formula g)); 
  	    Until(elementarySimplify f, elementarySimplify g)
-    | Unless(f,g) -> debug ("73 : " ^  (string_of_formula f) ^ " : " ^  (string_of_formula g)); 
+    | Unless(f,g) -> debug ("73 : "); debug((string_of_formula f) ^ " : " ^  (string_of_formula g)); 
  	    Unless(elementarySimplify f,elementarySimplify g)
     (* constants True/False*)
-    | x -> debug ("74 : " ^ (string_of_formula x)); 
+    | x -> debug ("74 : "); debug((string_of_formula x)); 
  	    x
     ;;
 
 (* Apply simplification steps while possible *)
 let simplify (form:formula) (channel:out_channel) (isVerbose:bool) = 
+   debug("simplify " ^ (string_of_formula form));
    let tmpform = ref form
    and tmpsimp = ref (elementarySimplify form)
    in
    while (!tmpform <> !tmpsimp)
    do
    if (isVerbose=true) then begin
-       output_string channel ("simplified to: " ^ string_of_formula !tmpsimp^"\n") end;
+       output_string channel ("simplified to: " ^ string_of_formula !tmpsimp); print_newline () end;
      tmpform := !tmpsimp;
      tmpsimp := elementarySimplify !tmpform
    done ; !tmpform

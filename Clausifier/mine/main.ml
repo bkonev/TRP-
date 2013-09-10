@@ -54,8 +54,11 @@ let _ =
         if !verbose then begin
 	  output_string !outx "In NNF: ";
           output_string !outx (string_of_formula inNNF^"\n"); 
-	  flush !outx
+          debug("DONE");
+	  flush !outx;
+          debug("DONE");
 	end;
+    debug("done ");
 	let simplified = 
 	if !useSimplification then
 	  simplify inNNF !outx !verbose
