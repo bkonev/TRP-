@@ -1,0 +1,816 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[a4paper,margin=26mm]{geometry}
+\usepackage{microtype,booktabs,enumitem}
+\usepackage{algpseudocode}
+\usepackage[hypertexnames=false,colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+\usepackage{xcolor}
+\usepackage[nameinlink,noabbrev]{cleveref}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\emergencystretch}{3em}
+\numberwithin{equation}{section}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{fact}[theorem]{Fact}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+\newcommand{\G}{\mathsf G}
+\newcommand{\F}{\mathsf F}
+\newcommand{\X}{\mathsf X}
+\newcommand{\AP}{\mathcal P}
+\newcommand{\Init}{\mathcal I}
+\newcommand{\Events}{\mathcal E}
+\newcommand{\Goals}{\mathcal L}
+\newcommand{\Post}{\operatorname{Post}}
+\newcommand{\now}{\operatorname{now}}
+\newcommand{\nxt}{\operatorname{next}}
+\newcommand{\Arch}{\mathit{Arch}}
+\newcommand{\trp}{\textsc{TRP++}}
+\newcommand{\pdr}{\textsc{PDR}}
+\newcommand{\SAT}{\textnormal{\textsc{sat}}}
+\newcommand{\UNSAT}{\textnormal{\textsc{unsat}}}
+\newcommand{\subs}{\sqsubseteq}
+\newcommand{\restr}[2]{#1{\restriction}#2}
+
+\title{\textbf{Soundness, completeness and termination of the\\ \trp{}+\pdr{} hybrid with the \trp{} baseline}\\[4pt]
+\large Supplement to ``Property-Directed Temporal Resolution'' (14 December 2026)}
+\author{}
+\date{14 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The note proves completeness of an explicit-state \emph{reference} procedure and
+states the bounded-oracle hybrid theorem with a proof sketch. It leaves open
+whether \trp's actual saturation and breadth-first loop search are a complete
+baseline for databases that already contain oracle-produced clauses over the
+waiting variables. This supplement closes that gap. It models \trp's normal-mode
+and loop-mode calculi precisely, as implemented in this repository. It proves
+(i) soundness of every rule of the hybrid via the canonical-expansion invariant,
+(ii) that at a saturated database \trp's loop search computes exactly the
+missing-goal region $H_\ell$, and (iii) soundness, completeness and termination
+of the hybrid. The proof requires two changes to the present \trp{} control loop
+(\textbf{F1}, \textbf{F2}). One of them, \textbf{F2}, is not cosmetic: without it,
+the current \trp{} answers \SAT{} on an unsatisfiable input (\cref{sec:f2}).
+\end{abstract}
+
+\tableofcontents
+
+\section{Results at a glance}
+\label{sec:summary}
+
+\begin{center}
+\begin{tabular}{@{}p{0.33\linewidth}p{0.6\linewidth}@{}}
+\toprule
+Claim & Status in this supplement\\
+\midrule
+Soundness of all rules (baseline, oracle, augmentation) &
+Proved (\cref{thm:sound}) via the canonical-expansion invariant. No change to \trp{} needed.\\
+\trp{} loop search computes $H_\ell(A)$ at a saturated $A$ &
+Proved (\cref{thm:bfs}) for every database $A$, including ones that contain arbitrary oracle clauses.\\
+Termination of a single loop search &
+Proved under fix \textbf{F1} (a semantic stopping test). For the present syntactic test it remains open.\\
+\SAT{} answers of the baseline/hybrid are correct &
+Proved (\cref{thm:hybrid}) under fix \textbf{F2} (archive-based ``something new''). \emph{False} for the current code (\cref{sec:f2}).\\
+Termination of the hybrid &
+Proved (\cref{thm:hybrid}), with at most $|\mathbb U_n|+1$ rounds.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The proofs rest on three ingredients:
+\begin{itemize}
+\item the classical completeness of ground ordered resolution up to redundancy (\cref{fact:bg});
+\item a \emph{restriction lemma} that transfers saturation of a two-slice clause set to every fixed current state (\cref{lem:restrict,lem:looprestrict});
+\item a simple archive-based progress measure.
+\end{itemize}
+Two assumptions about the implementation are stated explicitly (\cref{ass:impl}). They were checked by reading the code, not formally.
+
+\section{The \trp{} calculus as implemented}
+\label{sec:calculus}
+
+\subsection{Vocabulary, clauses and databases}
+
+Fix the finite vocabulary $\AP^+=\AP\cup\{w_\ell:\ell\in\Goals\}$ after
+augmentation, with $n=|\AP^+|$. \trp{} stores clauses whose literals carry one of
+four attributes:
+\begin{itemize}
+\item \emph{initial};
+\item \emph{universal};
+\item \emph{step\_now} (a current-state literal of a step clause);
+\item \emph{step\_next} (a next-state literal).
+\end{itemize}
+In normal mode, step\_now and universal are identified (\texttt{normalEqualizer}). We therefore use three kinds of clause:
+\begin{description}[style=nextline]
+\item[initial] a clause $C$ over $\AP^+$, read as $C$ at time~$0$;
+\item[universal] a clause $D$ over $\AP^+$, read as $\G D$; a step clause whose
+next part is empty is universal;
+\item[step] a pair $c=(\now(c),\nxt(c))$ of clauses with $\nxt(c)\neq\bot$,
+read as $\G(\now(c)\lor\X\nxt(c))$, i.e.\ $\G(P_c\to\X Q_c)$ with
+$P_c=\neg\now(c)$ and $Q_c=\nxt(c)$.
+\end{description}
+Eventuality clauses $\G(D_e\lor\F\ell_e)$ are kept separately and are never
+resolved.
+
+A \emph{database} is the active clause set $A$ of \trp's given-clause loop at a
+moment when the passive set is empty. Write
+\begin{itemize}
+\item $\Init_A$ for its initial clauses;
+\item $V_A=\bigwedge\{D: D\text{ universal in }A\}$;
+\item $T_A(x,y)=V_A(x)\land\bigwedge_{c\text{ step in }A}(\now(c)(x)\lor\nxt(c)(y))\land V_A(y)$, exactly the note's $T_V$;
+\item $W_A=\{s:s\models V_A\}$, and $\Post_A(u)=\{t\in W_A: T_A(u,t)\}$.
+\end{itemize}
+A step $c$ is \emph{active at} $u$ if $u\not\models\now(c)$. For a goal $\ell$,
+\[
+H_\ell(A)=\{s\in W_A:\text{no path of positive length in }(W_A,T_A)\text{ from }s\text{ reaches an }\ell\text{-state}\}.
+\]
+
+\subsection{Subsumption}
+
+\begin{definition}
+\label{def:subs}
+For clauses $a,b$ write $a\subs b$ if one of the following holds:
+\begin{itemize}
+\item $a,b$ have the same kind and $a\subseteq b$ (for steps, componentwise:
+$\now(a)\subseteq\now(b)$ and $\nxt(a)\subseteq\nxt(b)$);
+\item $a$ is universal and $b$ initial with $a\subseteq b$;
+\item $a$ is universal and $b$ a step with $a\subseteq\nxt(b)$ or $a\subseteq\now(b)$.
+\end{itemize}
+Write $a\subs^*N$ if $a\subs b$ for some $b\in N$.
+\end{definition}
+
+\noindent These cases are exactly those of \texttt{implementationDependentSubsumes} in \texttt{infer.cc}. They include the case its comments call ``the ugliest'', a universal clause subsuming a step clause through either part.
+
+\begin{lemma}
+\label{lem:subs}
+The relation $\subs$ is reflexive and transitive. If $a\subs b$, then every trace over $\AP^+$
+satisfying $a$ (in its kind's temporal reading) satisfies $b$. If $a\subs b$
+and $b'$ arises from $b$ by deleting a literal, then $a\subs b$ does not imply
+$a\subs b'$, but $a\subs b'$ implies $a\subs b$.
+\end{lemma}
+\begin{proof}
+Transitivity is a case check on the kinds. Universal$\subs$universal$\subs$step
+composes into inclusion in $\nxt$ or in $\now$. Universal$\subs$step$\subs$step
+composes because the step parts are included componentwise. The remaining
+compositions are plain inclusions. For entailment: $\G D$ implies $D$ at
+time~$0$; it implies $\G\X D$, hence every step with $D\subseteq\nxt$; and it
+implies every step with $D\subseteq\now$. The last claim is monotonicity of
+inclusion.
+\end{proof}
+
+\subsection{Ordering and inference rules}
+
+Fix the total order $>$ on $\AP^+$ that \trp{} uses (the \texttt{order(\ldots)} line).
+For literals of a single clause, \trp{} compares the attribute first, with
+step\_next above step\_now and no other pair comparable
+(\texttt{Attribute::operator<}). It then compares the proposition and ignores
+the sign (\texttt{Literal::operator<}). Read in the two-slice ground
+vocabulary $\{x_p,y_p:p\in\AP^+\}$, this is the atom order
+\begin{equation}
+y_p\succ x_q\ \ \text{for all }p,q;\qquad
+y_p\succ y_q\iff p>q;\qquad
+x_p\succ x_q\iff p>q.
+\label{eq:order}
+\end{equation}
+A non-tautological clause contains each atom at most once, so its
+$\succ$-maximal literal is unique. It is the clause's \emph{leading literal}, which \trp{}
+stores first. For a step it is always a next literal.
+
+\paragraph{Normal-mode inferences.}
+\texttt{resolveMaximals} resolves two clauses on complementary leading literals,
+subject to the compatibility table. Unification is modelled by
+\texttt{AttributeTransformer}: a universal clause is instantiated to time~$0$
+against an initial clause and to the next state against a step. This gives
+exactly the following ordered-resolution rules, where $p$ is maximal in both
+premises:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Rule & Premises & Conclusion\\
+\midrule
+II & initial $C\lor p$, initial $D\lor\neg p$ & initial $C\lor D$\\
+IU & initial $C\lor p$, universal $D\lor\neg p$ & initial $C\lor D$\\
+UU & universal $C\lor p$, universal $D\lor\neg p$ & universal $C\lor D$\\
+US & universal $D\lor\neg p$, step $(N,\,Q\lor p)$ & step-or-universal $(N,\,Q\lor D)$\\
+SS & steps $(N_1,Q_1\lor p)$, $(N_2,Q_2\lor\neg p)$ & step-or-universal $(N_1\lor N_2,\,Q_1\lor Q_2)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+A conclusion of US or SS with empty next part is universal; this is the
+note's \textsc{Conv} rule. Tautologies are discarded (\texttt{isCorrect}). There
+is no inference on a current literal of a step clause, and none between an
+initial clause and a step clause.
+
+\paragraph{Loop-mode inferences.}
+\texttt{LoopList} copies the database into a fresh clause set $F$ placed directly in the
+active set (\texttt{getForLoop}, via \texttt{toFirst}):
+\begin{itemize}
+\item every step of $A$, unchanged;
+\item for every universal $D$ of $A$, the step $(\bot,D)$, i.e.\ $\G\X D$.
+\end{itemize}
+Initial clauses are dropped. The clauses $P_0(L)=\{(\bot,C\lor\ell):C\in L\}$ are
+pushed to the passive set. In loop mode step\_now literals are incompatible with everything
+(\texttt{loopSearchCompatibilityTable}). The only rule is therefore SS
+(with US/UU appearing as SS between the converted clauses). A conclusion with
+empty next part is kept as a terminal \emph{loop candidate} and is never
+resolved further.
+
+\paragraph{Simplification.}
+\trp{} uses forward subsumption against the active set, the passive set and
+the other new clauses; backward subsumption of the active set; deletion of
+tautologies; and, optionally in normal mode, forward subsumption resolution (FSR).
+FSR replaces a new clause $b$ by $b'\subsetneq b$ with $b'$ entailed by $b$ and
+an active clause.
+
+\begin{definition}
+\label{def:saturated}
+A clause set $N$ is \emph{saturated up to redundancy} under a set of rules if
+every conclusion of a rule instance with premises in $N$ is a tautology or
+satisfies $\subs^*N$.
+\end{definition}
+
+\begin{assumption}[Implementation]
+\label{ass:impl}
+\textbf{(I1)} When the given-clause loop selects $c$, \texttt{Active::resolve}
+performs every rule instance between $c$ and an active clause, i.e.\ the
+index retrieves every active clause whose leading literal is complementary and
+compatible with that of $c$. \textbf{(I2)} Every positive answer of the forward
+and backward subsumption tests is an instance of $\subs$ (soundness;
+completeness is not required). Every deletion of an active clause is by backward
+subsumption. \textbf{(I3)} Forward subsumption against the active set detects a
+clause that is literally identical (same literals, signs and attribute types)
+to an active clause. (I3) is used only by the implementation of F2 in
+\cref{sec:hybrid}.
+\end{assumption}
+
+\begin{lemma}[Given-clause invariant]
+\label{lem:given}
+Under \cref{ass:impl}, when \texttt{saturate} returns without deriving $\bot$, the
+active set is saturated up to redundancy under the normal-mode rules (resp.\ the
+loop-mode rule, for inferences in which at least one premise is not in $F$).
+Moreover, at every moment, every clause ever inserted into the active or passive
+set satisfies $\subs^*(A\cup P)$, where $A$ and $P$ are the current active and passive sets.
+\end{lemma}
+\begin{proof}
+For the second statement, a clause leaves $A\cup P$ in one of four ways:
+\begin{itemize}
+\item it is forward-subsumed on selection;
+\item it is backward-subsumed by the selected clause;
+\item it is replaced by its FSR result $b'\subs b$;
+\item it is rejected as subsumed on generation.
+\end{itemize}
+In each case it is $\subs$ some clause in $A\cup P$ at that moment (I2). By
+induction on time and transitivity (\cref{lem:subs}), it stays $\subs^*$ the
+current $A\cup P$.
+
+For the first statement, take $a,b$ in the final active set, with $b$ selected
+after $a$ (or $a=b$). When $b$ was selected, $a$ was active, and by (I1) every
+rule instance between them was performed. Each conclusion is a tautology, or is
+inserted, or is rejected as subsumed; FSR inserts a $\subs$-smaller clause.
+By the second statement, it satisfies $\subs^*$ of the final $A\cup P$, and the
+final $P$ is empty. In loop mode, the premises taken from $F$ were never
+selected, so only pairs with at least one selected premise are covered.
+\end{proof}
+
+\begin{fact}[Ground ordered resolution; Bachmair and Ganzinger]
+\label{fact:bg}
+Let $N$ be a finite set of ground clauses that is saturated up to redundancy
+under ordered resolution with respect to a total atom order, where a conclusion
+is redundant if it is a tautology or subsumed (by inclusion) by a clause of $N$.
+If $\bot\notin N$, then $N$ is satisfiable.
+\end{fact}
+
+\noindent (Bachmair and Ganzinger, \emph{Resolution theorem proving}, Handbook of
+Automated Reasoning, 2001, Thm.~4.9 and Sec.~4.2.) Factoring is implicit because
+clauses are sets.
+
+\section{Soundness}
+\label{sec:sound}
+
+For a model $\sigma$ of the original problem $\Phi$, let $\widehat\sigma$ be its
+canonical expansion (note, eq.~(3.6)):
+$w_\ell(t)\iff\neg\ell(t)\land\sigma,t\models\F\ell$.
+
+\begin{theorem}[Canonical-expansion invariant]
+\label{thm:sound}
+Consider any run of the hybrid algorithm (Algorithm~H, \cref{sec:hybrid}) whose oracle
+satisfies the contract of \cref{def:contract}. For every model $\sigma$ of
+$\Phi$, $\widehat\sigma$ satisfies, in its kind's temporal reading, every clause
+that is ever in the active or passive set of the main database. In particular,
+if the run derives $\bot$, then $\Phi$ is unsatisfiable.
+\end{theorem}
+
+\begin{proof}
+Induction over insertions. It suffices to show that every inserted clause is
+satisfied by $\widehat\sigma$, given that all clauses present before the
+insertion are.
+\begin{itemize}
+\item \emph{Input clauses} hold in $\sigma$, hence in $\widehat\sigma$.
+\item \emph{Augmentation} ($\texttt{aug U}=D_e\lor\ell\lor w_\ell$ and $\texttt{aug S}=\neg w_\ell\lor\X(\ell\lor w_\ell)$): note, Lemma~3.4, first paragraph.
+\item \emph{Inferences II--SS and FSR.} Each conclusion holds in every trace over
+$\AP^+$ that satisfies the premises in their readings: US uses the universal
+premise at $t+1$, and IU uses it at $0$.
+\item \emph{Temporal resolution by loop search.} By \cref{cor:bfscert}, every
+conclusion is a Native-Loop conclusion whose certificate is checked against the
+snapshot $A$. Since $\widehat\sigma$ satisfies $A$ (induction hypothesis), it
+satisfies $T_A(\widehat\sigma(t),\widehat\sigma(t+1))$ for every $t$. The
+argument of note, Lemmas~3.2 and~3.4, then applies verbatim to $\widehat\sigma$.
+\item \emph{Oracle clauses} of kinds (i)--(iv) in \cref{def:contract}: kind (i)
+by entailment; (ii) Dead, because $\widehat\sigma(t)\models a$ would leave no
+$T_A$-successor for $\widehat\sigma(t)$; (iii) as for loop search; (iv)
+Recurrence-Loop, because $a$ at $t$ and the certificate give $\neg\ell$ at all
+times $>t$, contradicting $\G\F\ell$.
+\end{itemize}
+Deletions are irrelevant. The empty clause is not satisfiable, so it is never
+inserted when $\Phi$ has a model.
+\end{proof}
+
+\begin{remark}[Why the invariant must be the canonical one]
+The proof never uses that $A$ is merely \emph{projection-conservative}.
+Projection-conservativity is not preserved by Native-Loop: adding the universal
+clause $w_\ell$ to the satisfiable problem with universal clauses $\neg\ell$ and $q$ and
+the eventuality $\G(q\lor\F\ell)$ keeps it projection-conservative. Yet the
+checked certificate $A=\top$, $K=\neg\ell$ then yields $\G(\neg w_\ell\lor\X\ell)$,
+which kills every state.
+
+Consequently every simplification, preprocessing step or imported clause that
+mentions waiting variables must fall under one of the cases of the proof above.
+Satisfiability-preserving or projection-preserving transformations are
+excluded. This is a restriction on future engineering, not on the present code.
+\end{remark}
+
+\section{The baseline at a saturated database}
+\label{sec:baseline}
+
+Throughout this section, $A$ is a database that is saturated up to redundancy
+under the normal-mode rules (\cref{lem:given}), with $\bot\notin A$.
+
+\subsection{Seriality and initial consistency}
+
+For $u\in W_A$ define the ground clause set over the next copy $y$:
+\[
+\restr{A}{u}=\{D(y): D\text{ universal in }A\}\ \cup\ \{\nxt(c)(y): c\text{ step in }A\text{ active at }u\}.
+\]
+Its models are exactly the elements of $\Post_A(u)$.
+
+\begin{lemma}[Restriction lemma, normal mode]
+\label{lem:restrict}
+For every $u\in W_A$, the set $\restr Au$ is saturated up to redundancy under ordered
+resolution for the atom order $y_p\succ y_q\iff p>q$, and $\bot\notin\restr Au$.
+Hence $\Post_A(u)\neq\emptyset$.
+\end{lemma}
+
+\begin{proof}
+Take two members of $\restr Au$ resolved on complementary maximal literals, and
+let $a,b\in A$ be clauses they come from. By \eqref{eq:order}, the maximal literal of
+$\nxt(c)(y)$ is the leading literal of $c$, and that of $D(y)$ is the leading
+literal of $D$. So the inference is the restriction of an instance of UU,
+US or SS in $A$ with conclusion $R$. The current part $\now(R)$ is the union of
+the current parts of the premises, and all of those are false at $u$. By saturation, $R$ is
+a tautology or $R\subs e$ for some $e\in A$.
+\begin{itemize}
+\item If $R$ is a tautology, the complementary pair lies in $\nxt(R)$, because
+$\now(R)$ is false at $u$. So $\nxt(R)(y)$ is a tautology.
+\item If $\nxt(R)=\bot$, then $R$ is universal with $R=\now(R)$ false at $u$.
+Then $e$ is universal with $e\subseteq R$, so $e$ is false at $u$. This
+contradicts $u\models V_A$, so this case does not occur.
+\item Otherwise, by \cref{def:subs}, one of the following holds:
+  \begin{itemize}
+  \item $e$ is a step with $\now(e)\subseteq\now(R)$ and $\nxt(e)\subseteq\nxt(R)$. Then $e$ is active at $u$, so $\nxt(e)(y)\in\restr Au$ subsumes $\nxt(R)(y)$.
+  \item $e$ is universal with $e\subseteq\nxt(R)$. Then $e(y)\in\restr Au$ subsumes $\nxt(R)(y)$.
+  \item $e$ is universal with $e\subseteq\now(R)$. Then $e$ is false at $u$, contradicting $u\models V_A$.
+  \end{itemize}
+\end{itemize}
+So $\nxt(R)(y)$, the conclusion of the restricted inference, is redundant in
+$\restr Au$. Finally, $\bot\in\restr Au$ would require an empty universal clause in
+$A$ (excluded) or a step with empty next part (not a step). By
+\cref{fact:bg}, $\restr Au$ has a model $t$. Then $t\models V_A$ and every
+active $\nxt(c)$, i.e.\ $t\in\Post_A(u)$.
+\end{proof}
+
+\begin{lemma}[Initial consistency]
+\label{lem:init}
+$\Init_A\land V_A$ is satisfiable.
+\end{lemma}
+\begin{proof}
+Consider the ground set of initial clauses and universal clauses over one copy $z$. With
+the order $z_p\succ z_q\iff p>q$, its ordered inferences are II, IU and UU, whose
+conclusions are initial, initial and universal respectively. Saturation of $A$
+and \cref{def:subs} make each conclusion redundant: an initial conclusion can be
+subsumed only by an initial or a universal clause. Since $\bot\notin A$,
+\cref{fact:bg} applies.
+\end{proof}
+
+\subsection{Loop search computes the missing-goal region}
+
+Fix a goal $\ell$ and a set $L$ of current-state clauses (a loop list). Let $N$
+be the active set when the loop-mode \texttt{saturate} on $F\cup P_0(L)$ stops. For
+$u\in W_A$ let $\restr Nu=\{\nxt(c)(y):c\in N,\ \now(c)\text{ false at }u\}$.
+Note that $\bot\in\restr Nu$ iff $N$ contains a clause with empty next part
+that is false at $u$, i.e.\ a loop candidate violated by $u$.
+
+\begin{lemma}[Restriction lemma, loop mode]
+\label{lem:looprestrict}
+For every $u\in W_A$:
+\[
+\restr Nu\text{ is unsatisfiable}
+\iff
+\Post_A(u)\subseteq\{t:t\models\neg\ell\land\neg{\textstyle\bigwedge}L\}.
+\]
+Moreover, $\restr Nu$ is unsatisfiable iff $N$ contains $\bot$ or a loop candidate that is false at $u$.
+\end{lemma}
+
+\begin{proof}
+\emph{Equivalence with the input.} The restriction to $u$ of $F\cup P_0(L)$ is
+$\restr Au\cup\{(C\lor\ell)(y):C\in L\}$. Its models are the
+$t\in\Post_A(u)$ with $t\models\ell\lor\bigwedge L$. So the displayed
+equivalence holds with $(F\cup P_0(L))|u$ in place of $\restr Nu$. The two
+restrictions are equisatisfiable:
+\begin{itemize}
+\item Every clause of $N$ is derived from $F\cup P_0(L)$ by SS. If its current part is
+false at $u$, so are those of its premises, and the restricted conclusion is the resolvent
+of the restricted premises.
+\item Conversely, every clause of $F\cup P_0(L)$ satisfies $\subs^* N$
+(\cref{lem:given}). Subsumption is preserved under restriction, because a subsumer's
+current part is a subset of the subsumee's, hence false at $u$ too.
+\end{itemize}
+
+\emph{Saturation of $\restr Nu$.} Consider an ordered inference between
+restrictions of $a,b\in N$.
+\begin{itemize}
+\item If $a\notin F$ or $b\notin F$, then by \cref{lem:given} the SS conclusion $R$ is a
+tautology or $R\subs^*N$. As in \cref{lem:restrict}, $\nxt(R)(y)$ is then a
+tautology or subsumed in $\restr Nu$. Here, if $\nxt(R)=\bot$, then $R$ itself or
+its subsumer is a loop candidate false at $u$, so $\bot\in\restr Nu$.
+\item If $a,b\in F$, then $a,b$ correspond to clauses $a',b'$ of $A$, and the
+loop-mode inference corresponds to the normal-mode instance of SS, US or UU between
+$a'$ and $b'$. Its conclusion $R_A$ is a tautology or $R_A\subs e\in A$.
+  \begin{itemize}
+  \item If $\nxt(R_A)=\bot$, then $R_A$ is universal and false at $u$. So is its
+  universal subsumer, contradicting $u\in W_A$.
+  \item If $e$ is a step, or $e$ is universal with $e\subseteq\nxt(R_A)$, then the
+  translation of $e$ in $F$ (or, if it was deleted during the loop saturation, its
+  $\subs$-subsumer in $N$) restricts to a clause subsuming $\nxt(R_A)(y)$.
+  \item If $e$ is universal with $e\subseteq\now(R_A)$, we again contradict $u\in W_A$.
+  \end{itemize}
+\end{itemize}
+Hence $\restr Nu$ is saturated, and \cref{fact:bg} gives: $\restr Nu$ is unsatisfiable
+iff $\bot\in\restr Nu$.
+\end{proof}
+
+The \trp{} procedure (\texttt{LoopList::inferenceBFS}) runs as follows:
+\begin{enumerate}
+\item Start with $L_0=\{\Box\}$, the empty current clause, so that $\neg\bigwedge L_0=\top$.
+\item At iteration $k$, saturate $F\cup P_0(L_k)$ in loop mode.
+\item If $\bot$ is derived, return the loop $\{\Box\}$ (``loop in true'').
+\item Otherwise let $L_{k+1}$ be the set of loop candidates.
+  \begin{itemize}
+  \item If $L_{k+1}=\emptyset$, return ``no loop''.
+  \item If every $C\in L_k$ has some $C'\in L_{k+1}$ with $C'\subseteq C$ (\texttt{subsumesOrEqual}), return $L_{k+1}$.
+  \item Otherwise iterate.
+  \end{itemize}
+\end{enumerate}
+
+\paragraph{Fix F1 (semantic stopping test).}
+Also stop and return $L_{k+1}$ when $V_A\land\neg\bigwedge L_k\models\neg\bigwedge L_{k+1}$.
+That is, for each $C\in L_k$, the formula $V_A\land\neg C\land\bigwedge L_{k+1}$ is unsatisfiable: one
+propositional check per clause of $L_k$.
+
+\begin{theorem}[Loop search]
+\label{thm:bfs}
+Let $Z_k=W_A\setminus\{u:u\models\bigwedge L_k\}$ and
+$f(Z)=\{u\in W_A:\Post_A(u)\subseteq Z\cap\{t:t\models\neg\ell\}\}$. Then:
+\begin{enumerate}
+\item $Z_0=W_A$ and $Z_{k+1}=f(Z_k)$. In the ``loop in true'' case, $f(Z_k)=W_A$.
+\item The sequence $(Z_k)$ is decreasing. The greatest fixpoint of $f$ is
+$H_\ell(A)$, and $H_\ell(A)\subseteq Z_k$ for all $k$.
+\item If the procedure returns ``no loop'', then $H_\ell(A)=\emptyset$. If it
+returns a list $L$, then $W_A\setminus\{u:u\models\bigwedge L\}=H_\ell(A)$, and for every
+$C\in L$ and every $u\in W_A$ with $u\not\models C$,
+$\Post_A(u)\subseteq H_\ell(A)\cap\{t:t\models\neg\ell\}$.
+\item With F1 the procedure terminates after at most $|W_A|+1\le 2^n+1$
+iterations, each of which terminates.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1) This is \cref{lem:looprestrict}. In the $\bot$ case, $\restr Nu$ is unsatisfiable for
+every $u$.
+
+(2) $f$ is monotone and $Z_1\subseteq Z_0$, so the sequence decreases by
+induction. Let $H=H_\ell(A)$.
+\begin{itemize}
+\item $H$ is a post-fixpoint of $f$. If $u\in H$ and $u\to t$, then $t\models\neg\ell$, since
+otherwise $u$ has a positive path to $\ell$. Also $t\in H$, since a positive path
+from $t$ would extend one from $u$.
+\item If $Z\subseteq f(Z)$ and $u\in Z$, then every path from $u$ stays in
+$Z\cap\neg\ell$ at every positive position, so $u\in H$.
+\end{itemize}
+Hence $H$ is the greatest fixpoint. By induction, $H=f(H)\subseteq f(Z_k)=Z_{k+1}$.
+
+(3) If $L_{k+1}=\emptyset$, then $Z_{k+1}=\emptyset\supseteq H$. In the subsumption case,
+$C'\subseteq C$ gives $\{u:u\not\models C\}\subseteq\{u:u\not\models C'\}$, so
+$Z_k\subseteq Z_{k+1}\subseteq Z_k$. In the F1 case, $Z_k\subseteq Z_{k+1}$ directly. In
+the $\bot$ case, $W_A=Z_{k+1}\subseteq Z_k$. In each case $Z_{k+1}$ is a fixpoint lying
+above $H$, hence equal to $H$. The entry property for $C\in L_{k+1}$ is
+\cref{lem:looprestrict} with $Z_k=Z_{k+1}=H$.
+
+(4) A strictly decreasing chain in $2^{W_A}$ has length at most $|W_A|+1$, and F1
+fires at the first $k$ with $Z_k=Z_{k+1}$. Termination of a loop-mode
+\texttt{saturate} is \cref{lem:term}.
+\end{proof}
+
+\begin{corollary}[\trp{} temporal resolution is Native-Loop]
+\label{cor:bfscert}
+If loop search returns $L$ for the eventuality $e$ with goal $\ell$, then for each
+$C\in L$ the pair $(\neg C,\,K)$ with $K=\neg\ell\land\neg\bigwedge L$ satisfies
+Entry, Avoid and Close (note, Def.~3.2) with respect to $V_A,T_A$. The clauses added
+by \texttt{ClassicalRule::generateResolvents}, namely $\texttt{tres U}=C\lor\ell\lor D_e$ and
+$\texttt{tres S}=\neg w_\ell\lor\X(C\lor\ell)$, are its Native-Loop conclusions. (For
+$L=\{\Box\}$, they are $D_e\lor\ell$ and $\neg w_\ell\lor\X\ell$.)
+\end{corollary}
+\begin{proof}
+$T_A$ forces $x\in W_A$. Entry is the last clause of \cref{thm:bfs}(3). For Close, a
+$K$-state of $W_A$ lies in $H_\ell(A)$, so it violates some $C'\in L$. Apply the entry
+property to $C'$. Avoid is immediate.
+\end{proof}
+
+This corollary does not need F1, and it does not need $A$ to have any particular
+origin. So \cref{thm:bfs} holds for databases containing arbitrary oracle clauses.
+
+\subsection{Model existence}
+
+\begin{theorem}[Model existence]
+\label{thm:model}
+Let $A$ be saturated with $\bot\notin A$, and assume:
+\begin{itemize}
+\item every input clause of $\Phi$ and every augmentation clause is entailed by $A$ in its kind's reading;
+\item (\emph{Sat-Loop}) for every goal $\ell$ and every $u,t\in W_A$ with
+$T_A(u,t)$, $u\models w_\ell$ and $t\models\neg\ell$, we have $t\notin H_\ell(A)$.
+\end{itemize}
+Then $\Phi$ has an ultimately periodic model.
+\end{theorem}
+
+\begin{proof}
+By \cref{lem:init}, there is $s_0\in W_A$ with $s_0\models\Init_A$. By
+\cref{lem:restrict}, every state of $W_A$ has a $T_A$-successor.
+
+\emph{Claim 1.} If $u\in W_A$ and $u\models w_\ell$, then $u$ has a positive path to an
+$\ell$-state. Take a successor $t$. If $t\models\ell$, we are done. Otherwise
+Sat-Loop gives $t\notin H_\ell(A)$, so $t$ has a positive path to $\ell$; prefix the
+edge $u\to t$.
+
+\emph{Claim 2.} Every $u\in W_A$ has a positive path to a state satisfying
+$r_\ell=\neg w_\ell\lor\ell$. Take a successor $t$. If $t\not\models r_\ell$, then
+$t\models w_\ell$, and Claim~1 from $t$ ends in an $\ell$-state, which satisfies $r_\ell$.
+
+Let $\ell_1,\dots,\ell_m$ be the goals. Build a path from $s_0$ by repeatedly
+appending, for $j=1,\dots,m$ cyclically, a positive path to an
+$r_{\ell_j}$-state (if $m=0$, use seriality alone). Each $r_\ell$ then holds at infinitely many
+positions. The path satisfies $\Init_A$ at $0$, $V_A$ everywhere and every step
+of $A$ on every edge, hence every input clause and both augmentation clauses.
+
+Suppose $\G(D_e\lor\F\ell)$ fails at time $t$. Then $D_e$ is false at $t$ and $\ell$
+is false at all times $\ge t$. By \texttt{aug U}, $w_\ell(t)$ holds. By \texttt{aug S},
+$w_\ell(i)\land\neg\ell(i+1)$ implies $w_\ell(i+1)$, so $w_\ell$ holds from $t$ on.
+Then $r_\ell$ fails from $t$ on, a contradiction. The projection to $\AP$ is a model of
+$\Phi$.
+
+For periodicity: $W_A$ is finite, so some state recurs at the boundaries of
+complete rounds of goal visits; repeat the segment between two such
+occurrences.
+\end{proof}
+
+\section{The hybrid algorithm and its correctness}
+\label{sec:hybrid}
+
+\begin{definition}[Oracle contract]
+\label{def:contract}
+An oracle call receives the current database $A$ and returns, after finite
+work, a finite set $\Delta$ of clauses over $\AP^+$. Each clause in $\Delta$ is of one of
+these kinds:
+\begin{enumerate}[label=(\roman*)]
+\item entailed by $A$ in its kind's reading (e.g.\ a resolvent);
+\item a Dead conclusion $\neg a$, for a cube $a$ with $a(x)\land T_A(x,y)$ unsatisfiable;
+\item a Native-Loop conclusion $D_e\lor\ell\lor\neg a$ or $\neg w_\ell\lor\X(\ell\lor\neg a)$,
+for some eventuality $e$ with goal $\ell$ and a pair $(a,K)$ satisfying Entry,
+Avoid and Close with respect to $V_A,T_A$;
+\item a Recurrence-Loop conclusion $\neg a$, for an eventuality with $D_e=\bot$
+and a certificate as in (iii).
+\end{enumerate}
+No clause enters the main database by any other route.
+\end{definition}
+
+\paragraph{Fix F2 (archive-based progress).}
+Let $\Arch$ be the set of every clause, in canonical form, that has ever
+entered the active set. In \texttt{saturate}, discard a selected clause that is in
+$\Arch$; this is sound by \cref{lem:given}, because an archived clause is
+$\subs^*A$. Report \emph{progress} iff some clause not in $\Arch$ entered the
+active set.
+
+\emph{Implementation} (\texttt{ClauseSet::saturate}, \texttt{stl\_tim.cc}). Only
+the clauses deleted by backward subsumption are stored explicitly
+(\texttt{myDeletedArchive}, keyed by literal, sign and attribute type). A
+selected clause that is in $\Arch$ is either still active, in which case forward
+subsumption discards it by (I3), or was deleted, in which case it is in the stored
+set and is discarded. Hence a clause enters the active set iff it is not in
+$\Arch$, and progress is reported exactly when a clause enters the active set.
+Storing only the deleted clauses keeps the memory overhead small.
+
+\begin{center}
+\begin{minipage}{0.95\linewidth}
+\hrule\medskip
+\textbf{Algorithm H} (\trp{} baseline with a bounded oracle)
+\begin{algorithmic}[1]
+\State $A\gets\texttt{saturate}(\Phi)$; augment; $A\gets\texttt{saturate}$
+\Loop
+  \State \emph{Oracle phase} (optional, bounded): push $\texttt{Oracle}(A)$; \texttt{saturate}
+  \State $\mathit{quiet}\gets\mathbf{true}$
+  \For{each eventuality $e$ in a fixed order}
+     \State run loop search for $\ell_e$ on the current $A$ (with F1)
+     \If{a loop $L$ is returned}
+        \State push the conclusions of \cref{cor:bfscert}; \texttt{saturate}
+        \If{progress} \State $\mathit{quiet}\gets\mathbf{false}$; \textbf{break} if DFS \EndIf
+     \EndIf
+  \EndFor
+  \If{$\mathit{quiet}$} \Return \SAT \EndIf
+\EndLoop
+\State (any \texttt{saturate} that derives $\bot$ returns \UNSAT)
+\end{algorithmic}
+\medskip\hrule
+\end{minipage}
+\end{center}
+
+\noindent
+With a trivial oracle, this is exactly the control loop of
+\texttt{Prover::search} (\texttt{src/prover/search.h}) with F2 as now implemented,
+and with the pretest disabled (its default). Before the fix, \trp{} reported
+progress only when a \emph{resolvent} survived or backward subsumption fired
+(\texttt{anythingNew} in \texttt{stl\_tim.cc}); \cref{sec:f2} shows why that is
+wrong.
+
+\begin{lemma}[Termination of \texttt{saturate}]
+\label{lem:term}
+With the archive check, every call of \texttt{saturate}, in normal or loop mode,
+terminates.
+\end{lemma}
+\begin{proof}
+A clause enters the active set only if it is not in $\Arch$, and it is in
+$\Arch$ from then on. Each loop-mode copy has its own archive. The universe
+$\mathbb U_n$ of non-tautological clauses of the three kinds over $\AP^+$ is finite:
+\[
+|\mathbb U_n|\le 3^n+3^n+3^n(3^n-1).
+\]
+So at most $|\mathbb U_n|$ clauses ever enter the active set. Resolution is
+performed only when a clause enters, and each entry inserts finitely many
+clauses into the passive set. So there are finitely many insertions, and each
+iteration removes one passive clause.
+\end{proof}
+
+\begin{lemma}[Quiet rounds do not change the database]
+\label{lem:quiet}
+If a round of Algorithm~H is quiet, then $V_A$, $T_A$ and $\Init_A$ are, up to
+logical equivalence, the same throughout the round.
+\end{lemma}
+\begin{proof}
+In a quiet round, every clause that enters the active set is in $\Arch$. By
+\cref{lem:given}, it satisfies $\subs^*$ of the active set at the start of the round, so
+it is entailed by it (\cref{lem:subs}). Deleted clauses are $\subs$ a remaining clause.
+\end{proof}
+
+\begin{theorem}[Hybrid: soundness, completeness, termination]
+\label{thm:hybrid}
+Assume \cref{ass:impl}, fixes F1 and F2, the pretest disabled, and an oracle
+satisfying \cref{def:contract}. Then Algorithm~H terminates. It returns \UNSAT{}
+iff $\Phi$ is unsatisfiable, and \SAT{} iff $\Phi$ is satisfiable. It performs at
+most $|\mathbb U_n|+1$ rounds.
+\end{theorem}
+\begin{proof}
+\emph{\UNSAT.} By \cref{thm:sound}.
+
+\emph{\SAT.} Consider the final, quiet round, and let $A$ be the database at its end. Because
+the round is quiet, it did not break early, so loop search was run for every
+eventuality. By \cref{lem:quiet}, it was run on a database equivalent to $A$, so $W$,
+$T$ and $H_\ell$ are those of $A$ (\cref{thm:bfs} depends only on $V_A$ and $T_A$).
+
+Fix a goal $\ell$ and an eventuality $e$ with that goal.
+\begin{itemize}
+\item If the search returned ``no loop'', then $H_\ell(A)=\emptyset$ and Sat-Loop holds trivially.
+\item If it returned $L$, then its step conclusions $\neg w_\ell\lor\X(C\lor\ell)$
+entered the active set or were rejected as subsumed or archived. In either case
+they are entailed by $A$ (\cref{lem:given,lem:quiet}). So every edge $u\to t$ in $W_A$ with
+$u\models w_\ell$ has $t\models\ell$ or $t\models C$ for all $C\in L$, i.e.\
+$t\notin H_\ell(A)$ by \cref{thm:bfs}(3).
+\end{itemize}
+The input and augmentation clauses are entailed by $A$ (\cref{lem:given}), and $A$ is
+saturated with $\bot\notin A$. So \cref{thm:model} gives a model.
+
+\emph{Termination.} Every non-final round makes progress, which strictly enlarges
+$\Arch\subseteq\mathbb U_n$, and $\Arch$ never shrinks. Each round is finite: oracle
+phases are bounded, \texttt{saturate} terminates (\cref{lem:term}), loop searches
+terminate (\cref{thm:bfs}(4)), and there are finitely many eventualities.
+
+\emph{Completeness} follows from termination together with the \SAT{} and \UNSAT{}
+cases.
+\end{proof}
+
+\begin{remark}[What the oracle may and may not do]
+The theorem places no requirement on \emph{which} certificates the oracle finds,
+on its frames, or on its own termination beyond the budget. Only exported clauses
+matter, and they enter through the same archive. Oracle progress counts as
+progress, so an oracle can only shorten the sequence of non-quiet rounds that
+the archive bound already limits. A \SAT{} answer is never produced by the
+oracle. This is the precise sense in which ``the baseline guarantees
+completeness''.
+\end{remark}
+
+\section{Status of the current \trp{} code}
+\label{sec:status}
+
+\subsection{F2 is necessary: a wrong \SAT{} answer}
+\label{sec:f2}
+
+Differential testing compared \texttt{bin/trp++} against an independent
+generalized-B\"uchi emptiness check on 20{,}000 random SNF problems. It found one
+problem on which \trp{} answers \SAT{} in all four configurations (DFS, BFS, each
+with and without FSR):
+\begin{verbatim}
+and([ always(or([not(p1),p3])),
+      always(or([not(p2),next(not(p1))])),
+      always(or([p2,next(p0),next(not(p1))])),
+      always(or([not(p0),not(p3),next(p0),next(not(p1))])),
+      always(or([p1,p3,next(not(p3))])),
+      always(or([not(p0),sometime(not(p3))])),
+      always(or([p1,sometime(p1)])),
+      always(or([p2,sometime(p1)])) ]).
+\end{verbatim}
+
+\paragraph{It is unsatisfiable.} Suppose $p_1$ holds at some time $t+1$.
+\begin{itemize}
+\item The step $p_2\to\X\neg p_1$ forces $\neg p_2(t)$.
+\item Then $\neg p_2\to\X(p_0\lor\neg p_1)$ forces $p_0(t+1)$.
+\item The eventuality $p_0\to\F\neg p_3$ then requires some later $\neg p_3$.
+\item From $\neg p_3$: the universal clause $p_1\to p_3$ gives $\neg p_1$, and the step $\neg p_1\land\neg p_3\to\X\neg p_3$ gives $\neg p_3$ at the next moment.
+\item So $\neg p_3$, and hence $\neg p_1$, persist forever.
+\end{itemize}
+Hence $p_1$ holds at only finitely many times, contradicting $\G(p_1\lor\F p_1)$.
+
+\paragraph{What \trp{} does.} The trace (debug build, \texttt{-t "tempres loopsearch"}) shows the following:
+\begin{enumerate}
+\item In the first round, loop search for $\neg p_3$ finds no loop.
+\item Loop search for $p_1$ finds the loop $\{p_3\lor p_1\}$. Its conclusion \texttt{tres U} $=p_3\lor p_1$ is new: nothing subsumes it, and it enters the active set. Its companion \texttt{tres S} is subsumed by it.
+\item The new clause has no surviving resolvents, and backward subsumption deletes nothing. (It misses two active steps it does subsume, which is harmless.) So \texttt{anythingNew} stays false.
+\item The remaining eventuality finds no loop, and the round is declared to have produced ``nothing new''. \trp{} answers \SAT.
+\end{enumerate}
+But the database changed during the round. With $p_3\lor p_1$ and $p_1\to p_3$,
+$p_3$ is now universal, so $H_{\neg p_3}$ is the whole state space. A fresh loop search for
+$\neg p_3$ would yield $\neg p_0$ and, with the steps above, the refutation. The
+search for $\neg p_3$ was performed on the \emph{old} database, so Sat-Loop fails for
+the final one. This is exactly the gap that \cref{lem:quiet} closes.
+
+\paragraph{Fix and re-test.} F2 is now implemented in \texttt{ClauseSet::saturate}, as
+described in \cref{sec:hybrid}. With it, \trp{} answers \UNSAT{} on both
+counterexamples in every configuration; they are regression tests
+\texttt{tests/regression\_wrong\_sat\_\{1,2\}.in}. On the test suite, every
+answer is unchanged. The statistics of three tests change: one more
+temporal-resolution round on \texttt{unique-orig}, and fewer resolvents on
+\texttt{frank21} and \texttt{frank262}, because deleted clauses are no longer
+re-admitted. On \texttt{FO/5/ring5}, the largest test, run time is unchanged
+(about 63\,s either way), and peak memory rises from 48\,MB to 79\,MB because of the
+stored deleted clauses. The fuzz results are in \cref{sec:empirical}.
+
+\subsection{F1 and other points}
+\begin{itemize}
+\item \textbf{F1.} Whether the syntactic \texttt{subsumesOrEqual} test
+\emph{eventually} fires once $Z_k$ has stabilised is not proved. The loop
+candidates of an exact saturation are not canonical, so semantically equal lists need not
+subsume each other clause by clause. No timeouts were observed in testing. F1 is
+cheap (one propositional check per clause of $L_k$) and makes \cref{thm:bfs}(4)
+unconditional. It is only needed for termination; soundness and the
+characterisation of the returned loop do not depend on it.
+\item \textbf{Pretest.} The pretest is excluded from \cref{thm:hybrid}. In the
+present code it is a no-op, because \texttt{pretestOk} is initialised to
+\texttt{true}. Once repaired, its \SAT{} shortcut needs its own proof.
+\item \textbf{Assumptions (I1, I2)} were checked by reading
+\texttt{clauseset.cc}, \texttt{infer.cc}, \texttt{subsumptionindex.cc} and
+\texttt{attribute.cc}, not by proof. The universal-subsumes-step-clause shortcut in
+\texttt{forwardTestData} is sound because the trie traversal confines the
+candidate to the next part or the current part.
+\item \textbf{Ordering.} Nothing depends on the particular order of propositions;
+any total order supplied with \texttt{-o} is covered.
+\end{itemize}
+
+\subsection{Empirical cross-check}
+\label{sec:empirical}
+\input{empirical_results.tex}
+
+\end{document}

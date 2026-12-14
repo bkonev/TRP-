@@ -27,14 +27,35 @@
 /**************************************************************/
 #include "stl_tim.h"
 #include "subsumptionindex.h"
+#include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
 #include <sstream>
+#include <vector>
 #include "misc/i2s.h"
 #include "interrupthandler.h"
 
 namespace PropositionalProver
 {
+    std::string
+    ClauseSet::archiveKey(const PClause& clause)
+    {
+        // 4 bytes per literal: proposition id, sign and attribute type.
+        std::string key;
+        key.reserve(4 * clause->size());
+        for (Clause::const_iterator it = clause->begin();
+                it != clause->end();
+                ++it)
+        {
+            const std::uint32_t code =
+                (static_cast<std::uint32_t>(it->getProposition().getId()) << 3) |
+                ((it->getSign() ? 1u : 0u) << 2) |
+                static_cast<std::uint32_t>(it->getAttribute().getType());
+            key.append(reinterpret_cast<const char*>(&code), sizeof(code));
+        }
+        return key;
+    }
+
     std::pair<bool, bool>
     ClauseSet::saturate(const ClauseSet::Flags& f)
     {
@@ -74,9 +95,26 @@ namespace PropositionalProver
                                 });
                 continue;
             }
+            // A clause that was deleted from Active by backward subsumption
+            // is redundant: a subsuming clause is active. Never re-admit it.
+            if (!myDeletedArchive.empty() &&
+                    myDeletedArchive.count(archiveKey(current)))
+            {
+                continue;
+            }
             // else
+            // A new clause enters the active set: the clause set has
+            // changed, even if no resolvent survives below.
+            anythingNew = true;
             // simplifying Active by current..
-            anythingNew |= active.backwardSubsumption(current, ourStatistics);
+            std::vector<PClause> deleted;
+            active.backwardSubsumption(current, ourStatistics, &deleted);
+            for (std::vector<PClause>::const_iterator d = deleted.begin();
+                    d != deleted.end();
+                    ++d)
+            {
+                myDeletedArchive.insert(archiveKey(*d));
+            }
             // adding to active..
             active.push_back(current);
             //std::cerr << "going further" << std::endl;

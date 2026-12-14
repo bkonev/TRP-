@@ -30,6 +30,7 @@
 
 #include <iostream>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include "misc/compound_container.h"
 #include "proposition.h"
@@ -47,6 +48,27 @@ namespace PropositionalProver
     {
     private:
         static Statistics ourStatistics;
+
+        // Progress and the archive of deleted clauses (fix F2 of
+        // doc/pdr/TRP_PDR_hybrid_proofs.tex).
+        //
+        // saturate() reports progress (result.second) whenever a clause
+        // enters the active set. Reporting progress only for surviving
+        // resolvents is wrong: a loop conclusion can enter the active
+        // set without producing any, and the prover then answers
+        // "Satisfiable" using loop searches made on the old clause set
+        // (see doc/pdr/counterexamples/wrong_sat_{1,2}.in).
+        //
+        // For termination, a clause must never re-enter the active set.
+        // A clause identical to an active one is caught by forward
+        // subsumption; a clause deleted by backward subsumption is
+        // remembered here, keyed by its literals (proposition, sign,
+        // attribute type), and discarded if it is generated again (it
+        // is redundant: a subsuming clause is active).
+        std::unordered_set<std::string> myDeletedArchive;
+
+        static std::string
+        archiveKey(const PClause& clause);
     public:
         // this is a way to say to the inference machine what and how to do
         struct Flags

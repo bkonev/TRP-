@@ -69,11 +69,13 @@ namespace PropositionalProver
         /*void
         remove(const PClause& pclause);*/
 
-        // Returns true if some clauses from Active were subsumed 
-        // ought to clause
+        // Returns true if some clauses from Active were subsumed
+        // ought to clause. If removed is given, the deleted clauses
+        // are appended to it.
         bool
-        backwardSubsumption(const PClause& clause, Statistics& stat);
-    
+        backwardSubsumption(const PClause& clause, Statistics& stat,
+                std::vector<PClause>* removed = 0);
+
         // Returns the number of a clause from Active that subsumes the given 
         // clause or 0
         unsigned int

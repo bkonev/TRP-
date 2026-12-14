@@ -47,7 +47,8 @@ namespace PropositionalProver
     */
 
     bool
-    Active::backwardSubsumption(const PClause& clause, Statistics& stat) 
+    Active::backwardSubsumption(const PClause& clause, Statistics& stat,
+            std::vector<PClause>* removed)
     {
         std::pair<SubsumptionIndex::BackwardSubsumptionList::iterator,
                   SubsumptionIndex::BackwardSubsumptionList::iterator>
@@ -66,6 +67,10 @@ namespace PropositionalProver
                                 std::cerr << "." << std::endl;
                             });
                 myResolutionIndex.remove(*ii);
+                if (removed)
+                {
+                    removed->push_back(*ii);
+                }
 #ifdef COLLECT_STAT
                 stat.addBackwardSubsumptions(1);
 #endif
