@@ -23,6 +23,8 @@ let args_spec = ("-v", Arg.Set verbose, "Be verbose (print intermediate transfor
                 ("-s", Arg.Set useSimplification, "Use simplifications.")::
 		("-sref", Arg.Unit (fun () -> useSimplification := true; useReferenceSimplifier := true),
 		 "Use simplifications, computed by the original (slow) implementation; for testing.")::
+		("-sfast", Arg.Unit (fun () -> useSimplification := true; fastSimplification := true),
+		 "Use simplifications, normalising conjunctions and disjunctions in one step (faster on long ones; the result is equivalent, but may differ from -s).")::
 		("-r", Arg.Set useFOrenaming, "Transform to CNF by renaming")::
                 (*("-fo", Arg.Set fo, "Perform transformation for FO (expanding domains).")::*)
                 ("-al", Arg.Set atoms, "Include the 'order' statement with the list of all atoms in the input formula (experimental feature).")::

@@ -770,6 +770,66 @@ let mkOr a b = mk (HOr(a,b))
 let isHAnd n = match n.d with HAnd _ -> true | _ -> false
 let isHOr n = match n.d with HOr _ -> true | _ -> false
 
+(* ---------- Fast mode (option -sfast) ---------- *)
+(* The normalisation rules above sort an And/Or chain by one adjacent   *)
+(* swap per pass, so a chain of n elements needs about n passes.  In    *)
+(* fast mode a chain is normalised in a single step instead:            *)
+(*  - nested chains of the same connective are flattened;               *)
+(*  - units (True in And, False in Or) are dropped, and an absorbing    *)
+(*    element (False in And, True in Or) or a complementary pair        *)
+(*    (p and negate p) makes the whole chain absorbing;                 *)
+(*  - duplicates are removed;                                           *)
+(*  - all Always elements of an And chain (Sometime elements of an Or  *)
+(*    chain) are merged into one, and so are the Next elements at the   *)
+(*    end of the sorted chain; the original rules merge such elements   *)
+(*    when they meet at the end of a chain;                             *)
+(*  - the elements are sorted by myLess and rebuilt as a right-nested   *)
+(*    chain.                                                            *)
+(* Every step is an equivalence, so the result is logically equivalent  *)
+(* to the input, and it is a fixpoint of the original rules as well;    *)
+(* but it may differ from what the original rules produce, because      *)
+(* those rules fire on intermediate, partially sorted chains.           *)
+let fastSimplification = ref false
+
+(* hNegate n == p  <=>  hEqNeg p n, i.e. p = negate n *)
+let negMemo : (int, hnode) Hashtbl.t = Hashtbl.create 1024
+
+let rec hNegate n =
+  match Hashtbl.find_opt negMemo n.id with
+  | Some m -> m
+  | None ->
+    let r = match n.d with
+      | HTrue -> hFalse
+      | HFalse -> hTrue
+      | HLit (Atom(a,v)) -> mk (HLit (NotAtom(a,v)))
+      | HLit (NotAtom(a,v)) -> mk (HLit (Atom(a,v)))
+      | HAnd(f,g) -> let a = hNegate f in mkOr a (hNegate g)
+      | HOr(f,g) -> let a = hNegate f in mkAnd a (hNegate g)
+      | HImplies(f,g) -> let a = hNnf f in mkAnd a (hNegate g)
+      | HNot f -> hNnf f
+      | HForall(v,f) -> mk (HExists(v, hNegate f))
+      | HExists(v,f) -> mk (HForall(v, hNegate f))
+      | HAlways f -> mk (HSometime (hNegate f))
+      | HSometime f -> mk (HAlways (hNegate f))
+      | HAlwaysP f -> mk (HSometimeP (hNegate f))
+      | HSometimeP f -> mk (HAlwaysP (hNegate f))
+      | HNext f -> mk (HNext (hNegate f))
+      | HUntil(f,g) ->
+          let ng = hNegate g in mk (HUnless(ng, mkAnd (hNegate f) ng))
+      | HUnless(f,g) ->
+          let ng = hNegate g in mk (HUntil(ng, mkAnd (hNegate f) ng))
+    in
+    Hashtbl.add negMemo n.id r; r
+
+(* total order compatible with hLess (literals: by atom, ignoring sign) *)
+let hChainCompare a b =
+  if a == b then 0
+  else if hLess a b then -1
+  else if hLess b a then 1
+  else compare a.id b.id    (* p and negate p, literals; never kept together *)
+
+exception Absorbed
+
 (* elementarySimplify on hash-consed formulas, memoised in the node. *)
 (* The rules, their order and their guards are those of the reference *)
 (* elementarySimplify above; "p = q" becomes "p == q" and              *)
@@ -781,6 +841,7 @@ let rec hSimp n =
 and hSimpStep n =
   let es = hSimp in
   match n.d with
+    | HAnd _ | HOr _ when !fastSimplification -> hChainStep n
     | HNot { d = HFalse; _ } -> hTrue
     | HNot { d = HTrue; _ } -> hFalse
     | HNext { d = HFalse; _ } -> hFalse
@@ -872,6 +933,64 @@ and hSimpStep n =
     (* True, False, literals, alwaysp, sometimep *)
     | HTrue | HFalse | HLit _ | HAlwaysP _ | HSometimeP _ -> n
 
+(* One fast-mode step on an And or Or node (see above). *)
+and hChainStep n =
+  let isAnd = isHAnd n in
+  let unit, absorbing = if isAnd then hTrue, hFalse else hFalse, hTrue in
+  let mkConn = if isAnd then mkAnd else mkOr in
+  (* flatten the chain, simplifying each element by one step; an element *)
+  (* may simplify to a chain of the same connective, so flatten again    *)
+  let rec flat x acc = match x.d with
+    | HAnd(a,b) when isAnd -> flat a (flat b acc)
+    | HOr(a,b) when not isAnd -> flat a (flat b acc)
+    | _ -> x :: acc in
+  let rec flatS x acc = match x.d with
+    | HAnd(a,b) when isAnd -> flatS a (flatS b acc)
+    | HOr(a,b) when not isAnd -> flatS a (flatS b acc)
+    | _ -> flat (hSimp x) acc in
+  try
+    let elems = flatS n [] in
+    let seen = Hashtbl.create 64 in
+    let elems = List.filter (fun x ->
+        if x == absorbing then raise Absorbed;
+        if x == unit || Hashtbl.mem seen x.id then false
+        else begin Hashtbl.add seen x.id (); true end) elems in
+    List.iter (fun x ->
+        if Hashtbl.mem seen (hNegate x).id then raise Absorbed) elems;
+    let rebuild = function
+      | [] -> unit
+      | x :: xs -> let rec go x = function
+                     | [] -> x
+                     | y :: ys -> mkConn x (go y ys) in go x xs in
+    (* Merge all Always elements of an And chain (Sometime elements of  *)
+    (* an Or chain) into one, as the original rules mostly end up doing. *)
+    let temps, others = List.partition (fun x -> match x.d with
+        | HAlways _ -> isAnd | HSometime _ -> not isAnd | _ -> false) elems in
+    let elems = match temps with
+      | _ :: _ :: _ ->
+        let body = rebuild (List.map (fun x -> match x.d with
+            | HAlways a | HSometime a -> a | _ -> assert false)
+            (List.sort hChainCompare temps)) in
+        mk (if isAnd then HAlways body else HSometime body) :: others
+      | _ -> elems in
+    (* Merge Next elements only at the end of the sorted chain, as the  *)
+    (* original rules do: merging others can lose the sharing that      *)
+    (* renaming exploits when the same Next subformula occurs elsewhere. *)
+    let sorted = List.rev (List.sort hChainCompare elems) in   (* last first *)
+    let isNext x = match x.d with HNext _ -> true | _ -> false in
+    let elems = match sorted with
+      | x :: y :: _ when isNext x && isNext y ->
+        let rec split acc = function
+          | z :: zs when isNext z -> split (z :: acc) zs
+          | rest -> acc, rest in
+        let tail, rest = split [] sorted in
+        let body = rebuild (List.map (fun z -> match z.d with
+            | HNext a -> a | _ -> assert false) tail) in
+        List.sort hChainCompare (mk (HNext body) :: rest)
+      | _ -> List.rev sorted in
+    rebuild elems
+  with Absorbed -> absorbing
+
 let hChildren n = match n.d with
   | HTrue | HFalse | HLit _ -> []
   | HNot a | HForall(_,a) | HExists(_,a) | HAlways a | HAlwaysP a
@@ -890,6 +1009,7 @@ let hCompact root =
       HTbl.add live n.d n;
       List.iter mark (hChildren n)
     end in
+  Hashtbl.reset negMemo;
   mark hTrue; mark hFalse; mark root;
   HTbl.iter
     (fun _ n ->
@@ -919,6 +1039,7 @@ let simplify (form:formula) (channel:out_channel) (isVerbose:bool) =
    done;
    let result = hToFormula !cur in
    (* the nodes are no longer needed *)
+   Hashtbl.reset negMemo;
    hTable := HTbl.create 4096;
    HTbl.add !hTable HTrue hTrue;
    HTbl.add !hTable HFalse hFalse;
