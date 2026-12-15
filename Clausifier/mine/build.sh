@@ -1,4 +1,4 @@
-#/bin/bash
+#!/bin/bash
 
 ocamlc -c fotypes.mli
 ocamllex folex.mll
