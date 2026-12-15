@@ -60,15 +60,24 @@ namespace PropositionalProver
         // (see doc/pdr/counterexamples/wrong_sat_{1,2}.in).
         //
         // For termination, a clause must never re-enter the active set.
-        // A clause identical to an active one is caught by forward
-        // subsumption; a clause deleted by backward subsumption is
-        // remembered here, keyed by its literals (proposition, sign,
-        // attribute type), and discarded if it is generated again (it
-        // is redundant: a subsuming clause is active).
+        // A clause identical to an active one, or subsumed by one, is
+        // rejected by forward subsumption. A clause deleted by backward
+        // subsumption always has an active subsumer (backward deletion
+        // is the only way a clause leaves the active set, and the
+        // subsumption relation it uses is transitive), so forward
+        // subsumption rejects it too, provided forward subsumption
+        // detects every case that backward subsumption deletes.
+        //
+        // Debug builds check this: every clause deleted by backward
+        // subsumption is recorded, keyed by its literals (proposition,
+        // sign, attribute type), and an assertion fails if a recorded
+        // clause is about to enter the active set again.
+#ifdef DEBUG
         std::unordered_set<std::string> myDeletedArchive;
 
         static std::string
         archiveKey(const PClause& clause);
+#endif // DEBUG
     public:
         // this is a way to say to the inference machine what and how to do
         struct Flags

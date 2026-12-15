@@ -3,21 +3,30 @@ emptiness check. That check is the referees' \texttt{clause\_ref.ground\_truth},
 original vocabulary. The test problems are random SNF instances with 2--5 atoms, 0--2 initial
 and universal clauses, 2--9 step clauses and 1--3 conditional or unconditional
 eventualities, over 1--2 distinct goals. Each instance was run in four
-configurations: DFS, BFS, DFS with FSR, and BFS with FSR.
+configurations: DFS, BFS, DFS with FSR, and BFS with FSR (in the last two rows
+also with \texttt{--pretest}).
 
 \begin{center}
+\small
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Build & Instances & Truth SAT/UNSAT & Wrong \SAT & Wrong \UNSAT\\
 \midrule
-before the fix (commit \texttt{2d3fd8a}) & 40{,}300 & 28{,}185 / 12{,}115 & 2 (all 4 configs) & 0\\
-one-line F2 approximation\textsuperscript{a} & 40{,}000 & 27{,}986 / 12{,}014 & 0 & 0\\
-F2 as implemented (release) & 40{,}000 & 27{,}970 / 12{,}030 & 0 & 0\\
+before the fix (\texttt{2d3fd8a}) & 40{,}300 & 28{,}185 / 12{,}115 & 2 (all configs) & 0\\
+one-line F2\textsuperscript{a} & 40{,}000 & 27{,}986 / 12{,}014 & 0 & 0\\
+F2, stored deletions (\texttt{3388d68}) & 40{,}000 & 27{,}970 / 12{,}030 & 0 & 0\\
+F2, forward subsumption\textsuperscript{b} & 40{,}000 & 28{,}058 / 11{,}942 & 0 & 0\\
+same, debug\textsuperscript{a} & 2{,}000 & 1{,}380 / 620 & 0 & 0\\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\noindent\textsuperscript{a}\,Debug build with assertions enabled.\par\smallskip\noindent
+\noindent\textsuperscript{a}\,Debug build with assertions enabled; in the last row this
+includes the check that no clause deleted by backward subsumption re-enters the
+active set.\par
+\noindent\textsuperscript{b}\,Also run with \texttt{--pretest} and its initialisation
+corrected: 19 wrong \SAT{} answers, so the pretest's shortcut stays disabled
+(see the pretest item above).\par\smallskip\noindent
 The runs after the fix include the seeds on which both failures were found. No
 run timed out, so F1 was never needed in practice. The second failing instance
 has the same cause and is smaller:

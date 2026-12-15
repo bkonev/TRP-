@@ -212,6 +212,11 @@ extern "C" {
     {
         if(orderFileGiven)
 	{
+	    // the order file is read: close it and go on with the main file
+	    if (trp_yyin && trp_yyin != trp_yyinsave)
+	    {
+	        fclose(trp_yyin);
+	    }
 	    trp_yyin = trp_yyinsave;
 	    orderFileGiven = false;
 	    return 0;

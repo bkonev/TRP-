@@ -246,7 +246,10 @@ index retrieves every active clause whose leading literal is complementary and
 compatible with that of $c$. \textbf{(I2)} Every positive answer of the forward
 and backward subsumption tests is an instance of $\subs$ (soundness;
 completeness is not required). Every deletion of an active clause is by backward
-subsumption. \textbf{(I3)} Forward subsumption against the active set detects a
+subsumption. \textbf{(I3)} Forward subsumption against the active set detects
+every case that backward subsumption deletes: if backward subsumption, with an
+active clause $c$ as subsumer, would delete $d$, then forward subsumption of $d$
+against a set containing $c$ answers positively. In particular it detects a
 clause that is literally identical (same literals, signs and attribute types)
 to an active clause. (I3) is used only by the implementation of F2 in
 \cref{sec:hybrid}.
@@ -617,14 +620,31 @@ $\Arch$; this is sound by \cref{lem:given}, because an archived clause is
 $\subs^*A$. Report \emph{progress} iff some clause not in $\Arch$ entered the
 active set.
 
-\emph{Implementation} (\texttt{ClauseSet::saturate}, \texttt{stl\_tim.cc}). Only
-the clauses deleted by backward subsumption are stored explicitly
-(\texttt{myDeletedArchive}, keyed by literal, sign and attribute type). A
-selected clause that is in $\Arch$ is either still active, in which case forward
-subsumption discards it by (I3), or was deleted, in which case it is in the stored
-set and is discarded. Hence a clause enters the active set iff it is not in
-$\Arch$, and progress is reported exactly when a clause enters the active set.
-Storing only the deleted clauses keeps the memory overhead small.
+\emph{Implementation} (\texttt{ClauseSet::saturate}, \texttt{stl\_tim.cc}). $\Arch$
+is not stored. Write $c \mathrel{B} d$ if backward subsumption, with subsumer $c$,
+deletes $d$. In \texttt{backwardTestData} this relation is literal inclusion
+(with attribute types) between the kinds initial$\to$initial,
+universal$\to$universal, step$_{\mathrm{now}}\to$step$_{\mathrm{now}}$,
+step$_{\mathrm{now}}\to$step$_{\mathrm{next}}$ and
+step$_{\mathrm{next}}\to$step$_{\mathrm{next}}$, where step$_{\mathrm{now}}$ denotes a
+step clause with an empty next part (these occur only in loop mode); this set of kind
+pairs is closed under composition, so $B$ is transitive. Let a selected clause
+$d$ be in $\Arch$. If $d$ is active, forward subsumption discards it by (I3). If
+$d$ was deleted, it was deleted by a clause $c_1$ with $c_1\mathrel{B}d$ that was
+active at the time; if $c_1$ was later deleted, then by some $c_2\mathrel{B}c_1$,
+and so on. The chain is finite and ends in a currently active clause $c_k$, and
+$c_k\mathrel{B}d$ by transitivity, so forward subsumption discards $d$ by (I3).
+Hence a clause enters the active set iff it is not in $\Arch$, and progress is
+reported exactly when a clause enters the active set.
+
+In commit \texttt{3388d68}, (I3) failed in loop mode:
+\texttt{forwardTestData} did not accept a step$_{\mathrm{now}}$ clause as a subsumer of
+a step$_{\mathrm{next}}$ clause, although \texttt{backwardTestData} deletes in that
+case. That commit therefore stored the deleted clauses explicitly and
+discarded them on reselection (31\,MB on \texttt{FO/5/ring5}). The forward test now
+covers that case, and debug builds keep the stored set only as a check: an
+assertion fails if a stored clause is about to enter the active set again. The
+assertion fires on three tests without the repair and on none with it.
 
 \begin{center}
 \begin{minipage}{0.95\linewidth}
@@ -660,12 +680,13 @@ wrong.
 
 \begin{lemma}[Termination of \texttt{saturate}]
 \label{lem:term}
-With the archive check, every call of \texttt{saturate}, in normal or loop mode,
+Under (I3), every call of \texttt{saturate}, in normal or loop mode,
 terminates.
 \end{lemma}
 \begin{proof}
-A clause enters the active set only if it is not in $\Arch$, and it is in
-$\Arch$ from then on. Each loop-mode copy has its own archive. The universe
+A clause enters the active set only if it is not in $\Arch$ (see the
+implementation of F2 above), and it is in $\Arch$ from then on. Each loop-mode
+copy has its own $\Arch$. The universe
 $\mathbb U_n$ of non-tautological clauses of the three kinds over $\AP^+$ is finite:
 \[
 |\mathbb U_n|\le 3^n+3^n+3^n(3^n-1).
@@ -786,7 +807,11 @@ temporal-resolution round on \texttt{unique-orig}, and fewer resolvents on
 \texttt{frank21} and \texttt{frank262}, because deleted clauses are no longer
 re-admitted. On \texttt{FO/5/ring5}, the largest test, run time is unchanged
 (about 63\,s either way), and peak memory rises from 48\,MB to 79\,MB because of the
-stored deleted clauses. The fuzz results are in \cref{sec:empirical}.
+stored deleted clauses. The follow-up repair of forward subsumption (see the
+implementation of F2) removes the stored set: \texttt{frank262} then generates
+7{,}396 instead of 10{,}211 resolvents, and on \texttt{FO/5/ring5} peak memory falls
+to 45\,MB (run time, together with the faster inner-subsumption check of the same
+change, falls by a quarter). The fuzz results are in \cref{sec:empirical}.
 
 \subsection{F1 and other points}
 \begin{itemize}
@@ -797,9 +822,14 @@ subsume each other clause by clause. No timeouts were observed in testing. F1 is
 cheap (one propositional check per clause of $L_k$) and makes \cref{thm:bfs}(4)
 unconditional. It is only needed for termination; soundness and the
 characterisation of the returned loop do not depend on it.
-\item \textbf{Pretest.} The pretest is excluded from \cref{thm:hybrid}. In the
-present code it is a no-op, because \texttt{pretestOk} is initialised to
-\texttt{true}. Once repaired, its \SAT{} shortcut needs its own proof.
+\item \textbf{Pretest.} The pretest is excluded from \cref{thm:hybrid}. It was
+a no-op, because \texttt{pretestOk} was initialised to \texttt{true}. With that
+initialisation corrected, the fuzz campaign found wrong \SAT{} answers
+(\texttt{doc/pdr/counterexamples/pretest\_unsound.in}): there, $\G\X\neg p_2$
+forces $p_0$ and $p_1$ forever, contradicting $\neg p_0\lor\F\neg p_1$, but no
+active clause has a maximal literal complementary to a present literal of
+every eventuality until loop conclusions are added. The \SAT{} shortcut is
+therefore unsound, and it stays disabled: \texttt{--pretest} only traces.
 \item \textbf{Assumptions (I1, I2)} were checked by reading
 \texttt{clauseset.cc}, \texttt{infer.cc}, \texttt{subsumptionindex.cc} and
 \texttt{attribute.cc}, not by proof. The universal-subsumes-step-clause shortcut in

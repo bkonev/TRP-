@@ -115,8 +115,20 @@ void
 HandleSIGINT<Timer, Prover>::handler(int signal)
 {
     // Async-signal-safe: record the signal and emit a short message.
+    // The signal is processed the next time the prover polls for it
+    // (SignalHandling::processPending). Some phases never poll, so a
+    // second SIGINT that arrives before the first one was processed
+    // stops the program at once.
+    if (signal == SIGINT && SignalHandling::pendingSignal() == SIGINT)
+    {
+        const char bye[] = "\nSecond interrupt: stopping.\n";
+        ssize_t ignored = write(STDERR_FILENO, bye, sizeof(bye) - 1);
+        (void)ignored;
+        _exit(130);
+    }
     SignalHandling::pendingSignal() = signal;
-    const char msg[] = "Signal received. Processing will continue.\n";
+    const char msg[] = "Signal received. Processing will continue; "
+        "interrupt again to stop at once.\n";
     ssize_t ignored = write(STDERR_FILENO, msg, sizeof(msg) - 1);
     (void)ignored;
 }
@@ -142,7 +154,12 @@ HandleSIGINT<Timer, Prover>::processSignal(int signal)
 
     if(signal == SIGINT){
         std::cout << "Continue? (y/n)\n";
-        char a; std::cin >> a; 
+        // A failed read (end of input, no terminal) means "stop".
+        char a = 'n';
+        if (!(std::cin >> a))
+        {
+            a = 'n';
+        }
         if ((a == 'n') || (a == 'N'))
         {
             std::cout << "Bye!\n";

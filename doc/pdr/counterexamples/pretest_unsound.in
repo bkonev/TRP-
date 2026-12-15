@@ -1,0 +1,7 @@
+and([
+  or([p1]),
+  always(or([not(p1),next(not(p1))])),
+  always(or([p1,next(not(p1))])),
+  always(or([p0,sometime(p1)])),
+  always(or([not(p0),p1,sometime(not(p0))]))
+]).

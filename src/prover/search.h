@@ -133,6 +133,12 @@ namespace TemporalProver
         {
             SignalHandling::processPending();
             bool somethingNew = false;
+            // The pretest's "Satisfiable" shortcut is unsound: on
+            // doc/pdr/counterexamples/pretest_unsound.in it would answer
+            // Satisfiable for an unsatisfiable problem, because the
+            // complement of a present literal can become maximal only
+            // after later loop conclusions. pretestOk therefore stays
+            // true: the pretest is only traced and never ends the search.
             bool pretestOk = true;
             // for each eventuality clause
             // for optimality:
@@ -146,6 +152,7 @@ namespace TemporalProver
             // guaranteed to be false.
             if (options.isUsePretest())
             {
+                bool pretestPassed = false;
                 for(typename ClauseSet::const_e_iterator i = ibegin;
                         i != iend;
                         ++i)
@@ -161,14 +168,16 @@ namespace TemporalProver
                                 }
                                 std::cerr << "is maximal in the cluase set." << std::endl;
                                 });
-                        pretestOk = true;                 
+                        pretestPassed = true;
                         break;
                     }
                 }
             TRACE(pretestModule, {
-                    std::cerr << (pretestOk ? "Pretest passed: continue search"
-                            : "Pretest failed: satisfiable") << std::endl;
+                    std::cerr << (pretestPassed ? "Pretest passed"
+                            : "Pretest failed (ignored: the shortcut is unsound)")
+                            << std::endl;
                     });
+                (void)pretestPassed; // used only when tracing
             }
 
             if(! pretestOk)

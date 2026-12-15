@@ -567,7 +567,8 @@ namespace PropositionalProver
         else // if ( tmp1Attribute == step_next_attr )
         {
             // step_next clause can be subsumed by universal or step_next
-            // clauses. 
+            // clauses, and, in loop search mode, by step_now clauses
+            // (step clauses with an empty step_next part).
             for( ; startClause != endClause; ++startClause)
             {
                 const Attribute &tmpAttribute =
@@ -595,6 +596,20 @@ namespace PropositionalProver
                            std::cerr << std::endl;
                        });
 
+                    if(implementationDependentSubsumesHelper(*startClause, pclause))
+                    {
+                        return (*startClause)->getId();
+                    }
+                }
+                // A step_now clause subsumes a step_next clause if its
+                // literals occur in the step_now part. backwardTestData
+                // deletes step_next clauses in this case, so forward
+                // subsumption must detect it too: otherwise a deleted
+                // clause can be generated and admitted again. In normal
+                // mode step_now_attr equals universal_attr and this case
+                // is handled above.
+                else if (tmpAttribute == step_now_attr)
+                {
                     if(implementationDependentSubsumesHelper(*startClause, pclause))
                     {
                         return (*startClause)->getId();

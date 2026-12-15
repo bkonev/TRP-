@@ -28,7 +28,6 @@
 #include "stl_tim.h"
 #include "subsumptionindex.h"
 #include <cstdint>
-#include <unordered_map>
 #include <unordered_set>
 #include <sstream>
 #include <vector>
@@ -37,6 +36,7 @@
 
 namespace PropositionalProver
 {
+#ifdef DEBUG
     std::string
     ClauseSet::archiveKey(const PClause& clause)
     {
@@ -54,6 +54,25 @@ namespace PropositionalProver
             key.append(reinterpret_cast<const char*>(&code), sizeof(code));
         }
         return key;
+    }
+#endif // DEBUG
+
+    // Signature for the inner subsumption pre-filter: one bit per
+    // (proposition, sign), modulo 64.
+    static inline std::uint64_t
+    innerSignature(const PClause& clause)
+    {
+        std::uint64_t signature = 0;
+        for (Clause::const_iterator it = clause->begin();
+                it != clause->end();
+                ++it)
+        {
+            const unsigned int bit =
+                (2u * static_cast<unsigned int>(it->getProposition().getId()) +
+                 (it->getSign() ? 1u : 0u)) % 64u;
+            signature |= (std::uint64_t(1) << bit);
+        }
+        return signature;
     }
 
     std::pair<bool, bool>
@@ -95,18 +114,20 @@ namespace PropositionalProver
                                 });
                 continue;
             }
-            // A clause that was deleted from Active by backward subsumption
-            // is redundant: a subsuming clause is active. Never re-admit it.
-            if (!myDeletedArchive.empty() &&
-                    myDeletedArchive.count(archiveKey(current)))
-            {
-                continue;
-            }
+#ifdef DEBUG
+            // A clause deleted by backward subsumption must have been
+            // rejected by forward subsumption (see stl_tim.h).
+            Assert(myDeletedArchive.empty() ||
+                    !myDeletedArchive.count(archiveKey(current)),
+                    "forward subsumption admitted a clause deleted by "
+                    "backward subsumption");
+#endif // DEBUG
             // else
             // A new clause enters the active set: the clause set has
             // changed, even if no resolvent survives below.
             anythingNew = true;
             // simplifying Active by current..
+#ifdef DEBUG
             std::vector<PClause> deleted;
             active.backwardSubsumption(current, ourStatistics, &deleted);
             for (std::vector<PClause>::const_iterator d = deleted.begin();
@@ -115,6 +136,9 @@ namespace PropositionalProver
             {
                 myDeletedArchive.insert(archiveKey(*d));
             }
+#else
+            active.backwardSubsumption(current, ourStatistics);
+#endif // DEBUG
             // adding to active..
             active.push_back(current);
             //std::cerr << "going further" << std::endl;
@@ -136,40 +160,34 @@ namespace PropositionalProver
                 }
             }
 
-            // Index new clauses once to avoid O(n^2) inner subsumption checks.
-            // Build candidate buckets by length for exact fallback.
-            // SubsumptionIndex cannot safely index empty clauses.
-            SubsumptionIndex innerIndex;
-            struct Candidate
+            // Inner simplification: a new clause is redundant if another
+            // remaining new clause subsumes it (as rangeSubsumes over
+            // newlist did). Each candidate pair is first filtered by
+            // size and by a 64-bit signature of (proposition, sign):
+            // clauseSubsumes(c, d) implies that every (proposition, sign)
+            // of c occurs in d, so sig(c) & ~sig(d) != 0 rules it out.
+            struct InnerCandidate
             {
-                Literal leading;
                 PClause clause;
-                Candidate(const Literal& l, const PClause& c)
-                : leading(l), clause(c)
-                { }
+                std::uint64_t signature;
+                size_t size;
+                bool alive;
             };
-            std::vector<std::vector<Candidate> > candidatesBySize;
-            std::unordered_map<clauseid_t, PClause> idToClause;
-            std::unordered_set<Clause*> removedCandidates;
-            const bool useInnerIndex = (newlist.size() > 1) && (!hasEmptyClause);
-            if (useInnerIndex)
+            std::vector<InnerCandidate> innerCandidates;
+            const bool useInnerScan = (newlist.size() > 1) && (!hasEmptyClause);
+            if (useInnerScan)
             {
+                innerCandidates.reserve(newlist.size());
                 for (std::list<PClause>::const_iterator it = newlist.begin();
                         it != newlist.end();
                         ++it)
                 {
-                    if ((*it)->size() != 0)
-                    {
-                        const size_t len = (*it)->size();
-                        innerIndex.insert(*it);
-                        if (candidatesBySize.size() <= len)
-                        {
-                            candidatesBySize.resize(len + 1);
-                        }
-                        candidatesBySize[len].push_back(
-                            Candidate((*it)->getLeadingLiteral(), *it));
-                        idToClause[(*it)->getId()] = *it;
-                    }
+                    InnerCandidate cand;
+                    cand.clause = *it;
+                    cand.signature = innerSignature(*it);
+                    cand.size = (*it)->size();
+                    cand.alive = true;
+                    innerCandidates.push_back(cand);
                 }
             }
 //TRACE(resolutionModule, {
@@ -178,6 +196,7 @@ namespace PropositionalProver
   //std::cerr << endl;
 //});
             bool emptyKept = false;
+            size_t innerPos = 0; // position of *p in innerCandidates
             for (std::list<PClause>::iterator p = newlist.begin();
                     p != newlist.end();)
             {
@@ -190,7 +209,6 @@ namespace PropositionalProver
                 }
 #endif //COLLECT_STAT
                 bool redundand = false;
-                bool innerSubsumed = false;
                 // inner simplification of new clauses...
                 if ((*p)->size() == 0)
                 {
@@ -199,7 +217,6 @@ namespace PropositionalProver
 #ifdef COLLECT_STAT
                         ourStatistics.addIndividualSubsumptions(1);
 #endif //COLLECT_STAT
-                        innerSubsumed = true;
                         redundand = true;
                     }
                     else
@@ -212,60 +229,30 @@ namespace PropositionalProver
 #ifdef COLLECT_STAT
                     ourStatistics.addIndividualSubsumptions(1);
 #endif //COLLECT_STAT
-                    innerSubsumed = true;
                     redundand = true;
                 }
-                else if (useInnerIndex)
+                else if (useInnerScan)
                 {
-                    innerIndex.remove(*p); // exclude self
-                    unsigned int indexId = innerIndex.forwardSubsumes(*p);
-                    if (indexId)
+                    const InnerCandidate& self = innerCandidates[innerPos];
+                    for (std::vector<InnerCandidate>::const_iterator candIt =
+                                innerCandidates.begin();
+                            candIt != innerCandidates.end();
+                            ++candIt)
                     {
-                        std::unordered_map<clauseid_t, PClause>::iterator cand =
-                            idToClause.find(indexId);
-                        if (cand != idToClause.end() &&
-                                (removedCandidates.find(cand->second.get()) == removedCandidates.end()) &&
-                                clauseSubsumes(cand->second, *p))
+                        if ((!candIt->alive) ||
+                                (candIt->size > self.size) ||
+                                (candIt->signature & ~self.signature) ||
+                                (candIt->clause.get() == self.clause.get()))
+                        {
+                            continue;
+                        }
+                        if (clauseSubsumes(candIt->clause, *p))
                         {
 #ifdef COLLECT_STAT
                             ourStatistics.addIndividualSubsumptions(1);
 #endif //COLLECT_STAT
-                            innerSubsumed = true;
                             redundand = true;
-                        }
-                    }
-                    if (!innerSubsumed)
-                    {
-                        const size_t maxSize = (*p)->size();
-                        for (size_t len = 1; (len <= maxSize) && (!innerSubsumed); ++len)
-                        {
-                            if (len >= candidatesBySize.size())
-                            {
-                                continue;
-                            }
-                            const std::vector<Candidate>& bucket = candidatesBySize[len];
-                            for (std::vector<Candidate>::const_iterator candIt = bucket.begin();
-                                    candIt != bucket.end();
-                                    ++candIt)
-                            {
-                                if (candIt->clause.get() == (*p).get())
-                                {
-                                    continue;
-                                }
-                                if (removedCandidates.find(candIt->clause.get()) != removedCandidates.end())
-                                {
-                                    continue;
-                                }
-                                if (clauseSubsumes(candIt->clause, *p))
-                                {
-#ifdef COLLECT_STAT
-                                    ourStatistics.addIndividualSubsumptions(1);
-#endif //COLLECT_STAT
-                                    innerSubsumed = true;
-                                    redundand = true;
-                                    break;
-                                }
-                            }
+                            break;
                         }
                     }
                 }
@@ -308,20 +295,17 @@ namespace PropositionalProver
 
                 if (redundand)
                 {
-                    if (useInnerIndex)
+                    if (useInnerScan)
                     {
-                        removedCandidates.insert((*p).get());
+                        innerCandidates[innerPos].alive = false;
                     }
                     p = newlist.erase(p);
                 }
                 else 
                 {
-                    if (useInnerIndex)
-                    {
-                        innerIndex.insert(*p);
-                    }
                     ++p;
                 }
+                ++innerPos;
             }
             // put what rests into passive
 //TRACE(resolutionModule, {            

@@ -96,10 +96,11 @@ Stages are ordered so that each one is useful on its own, and each has a go/no-g
 
 ### Stage 0 — groundwork (small, in this repository)
 0. **F2 (soundness of SAT answers) — done.** TRP++ used to report "nothing new" when a loop conclusion entered the active set without producing a surviving resolvent. It then answered **Satisfiable** on unsatisfiable inputs; see `doc/pdr/counterexamples/wrong_sat_{1,2}.in`, now regression tests `tests/regression_wrong_sat_{1,2}.in`.
-   - `ClauseSet::saturate` now counts any clause that enters the active set as progress, and never re-admits a clause deleted by backward subsumption.
+   - `ClauseSet::saturate` now counts any clause that enters the active set as progress, and a clause deleted by backward subsumption is never re-admitted.
+   - Re-admission is prevented by forward subsumption, which now detects every case backward subsumption deletes (it missed step clauses with an empty next part as subsumers in loop search). Debug builds assert this; release builds keep no archive.
    - **Still open: F1**, a semantic stopping test for BFS loop search. It is needed only for the termination proof.
    - Both are specified and proved in `doc/pdr/TRP_PDR_hybrid_proofs.tex`.
-1. Fix the regressions and the pretest bug from the code review: comma `--trace`, the inner-subsumption fallback, Ctrl-C handling, `pretestOk`.
+1. **Done:** the regressions and older bugs from the code review: comma `--trace`, the inner-subsumption fallback, Ctrl-C handling, the continue prompt on end of input, the order-file leak. Correcting `pretestOk` exposed that the pretest's "Satisfiable" shortcut is unsound (`doc/pdr/counterexamples/pretest_unsound.in`), so it stays disabled.
 2. Add a benchmark harness: `tests/*.in` plus a standard LTL suite (e.g. Schuppan–Darmawan), translated to SNF with one fixed translator. Record SAT/UNSAT, time and memory.
 3. Add profiling counters:
    - time in `LoopList::search` versus the main `saturate`;

@@ -26,6 +26,7 @@
 /* ********************************************************** */
 /**************************************************************/
 #include "options.h"
+#include <cctype>
 #include <sstream>
 #include "config.h"
 #include "modules.h"
@@ -101,6 +102,17 @@ TRPPPOptions::TRPPPOptions(int argc, char** argv)
     if(args_info.trace_given)
     {
         std::string argString(args_info.trace_arg);
+        // Module names may be separated by whitespace or punctuation,
+        // e.g. "-ttempres,loopsearch" (as with the Boost tokenizer
+        // used before).
+        for (std::string::iterator c = argString.begin();
+                c != argString.end(); ++c)
+        {
+            if (std::ispunct(static_cast<unsigned char>(*c)))
+            {
+                *c = ' ';
+            }
+        }
         std::istringstream iss(argString);
         std::string token;
         while (iss >> token)

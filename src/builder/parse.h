@@ -104,6 +104,24 @@ namespace Parsers
         getClauseSet() const;
         
     private:
+        // Closes the input files of the parse (the order file, if it is
+        // still open, and the main file) and resets the scanner state.
+        static void
+        closeInputFiles()
+        {
+            if (trp_yyin && trp_yyin != trp_yyinsave)
+            {
+                fclose(trp_yyin);
+            }
+            if (trp_yyinsave)
+            {
+                fclose(trp_yyinsave);
+            }
+            trp_yyin = 0;
+            trp_yyinsave = 0;
+            orderFileGiven = false;
+        }
+
         bool myParseOk;
         Builders::pbuilding_obj myBuildingObj;
         _ConcreteBuilder myBuilder;
@@ -126,6 +144,9 @@ namespace Parsers
                 trp_yyin = fopen(orderFileName.c_str(),"r");
                 if (!trp_yyin)
                 {
+                    fclose(trp_yyinsave);
+                    trp_yyinsave = 0;
+                    orderFileGiven = false;
                     std::string error = "Cannot open order file \"" + orderFileName + "\"\n" + 
                         std::strerror(errno);
                     throw FileError(error);
@@ -137,21 +158,16 @@ namespace Parsers
                 trp_yyin = trp_yyinsave;
             }
 
-            myParseOk = !(trp_yyparse(&myBuilder));
-            /*
-            if (trp_errlineno != -1)
+            try
             {
-                std::cerr << "Error detected" << std::endl;
+                myParseOk = !(trp_yyparse(&myBuilder));
             }
-            */
-            if (trp_yyin)
+            catch (...)
             {
-                fclose(trp_yyin);
+                closeInputFiles();
+                throw;
             }
-            if (trp_yyinsave && trp_yyinsave != trp_yyin)
-            {
-                fclose(trp_yyinsave);
-            }
+            closeInputFiles();
             myBuildingObj = trp_parse_result;
         }
 
