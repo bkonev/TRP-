@@ -2,6 +2,9 @@
 
 Temporal resolution prover implemented in C++.
 
+Formulas of propositional linear-time temporal logic can be translated into
+the prover's input format with the clausifier in [`Clausifier/`](Clausifier/README.md).
+
 ## Build Prerequisites
 
 Required tools:

@@ -25,3 +25,18 @@ tests/snapshot-*.jsonl
 # OS temp
 *.swp
 *~
+
+# Clausifier build outputs
+/Clausifier/mine/*.cm[iox]
+/Clausifier/mine/*.o
+/Clausifier/mine/folex.ml
+/Clausifier/mine/foyacc.ml
+/Clausifier/mine/foyacc.mli
+/Clausifier/mine/translate
+/Clausifier/mine/translate.bin
+/Clausifier/mine/translate.bin.*
+/Clausifier/mine/translate.static.bin
+/Clausifier/mine/fotranslate
+/Clausifier/mine/fotranslate.bin
+/Clausifier/mine/fotranslate.static.bin
+/Clausifier/mine/tests/*.in
