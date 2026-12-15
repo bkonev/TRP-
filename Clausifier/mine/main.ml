@@ -7,6 +7,7 @@ open Fofunctions;;
 
 let verbose = ref false;;
 let useSimplification = ref false;;
+let useReferenceSimplifier = ref false;;
 let filename = ref "";;
 let inx = ref stdin;;
 let outx = ref stdout;;
@@ -20,6 +21,8 @@ let setOutFilename name = outx := open_out name;;
 
 let args_spec = ("-v", Arg.Set verbose, "Be verbose (print intermediate transformations).")::
                 ("-s", Arg.Set useSimplification, "Use simplifications.")::
+		("-sref", Arg.Unit (fun () -> useSimplification := true; useReferenceSimplifier := true),
+		 "Use simplifications, computed by the original (slow) implementation; for testing.")::
 		("-r", Arg.Set useFOrenaming, "Transform to CNF by renaming")::
                 (*("-fo", Arg.Set fo, "Perform transformation for FO (expanding domains).")::*)
                 ("-al", Arg.Set atoms, "Include the 'order' statement with the list of all atoms in the input formula (experimental feature).")::
@@ -60,7 +63,9 @@ let _ =
 	end;
     debug("done ");
 	let simplified = 
-	if !useSimplification then
+	if !useReferenceSimplifier then
+	  simplifyReference inNNF !outx !verbose
+	else if !useSimplification then
 	  simplify inNNF !outx !verbose
 	else inNNF
         in

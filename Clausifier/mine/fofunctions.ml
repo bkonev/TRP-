@@ -53,6 +53,26 @@ let rec union l1 l2 =
   ;;
 
 
+(* Union of a sequence of lists l1, ..., ln, i.e.                    *)
+(*   union l1 (union l2 (... (union ln-1 ln)))                          *)
+(* (union is associative, so any bracketing gives the same list): an    *)
+(* element of li is kept iff it does not occur in any lj with j > i.    *)
+(* Computed with one hash table instead of quadratically many           *)
+(* comparisons.                                                         *)
+let unionAll parts =
+  let total = List.fold_left (fun n l -> n + List.length l) 0 parts in
+  if total <= 32 then List.fold_right union parts []
+  else begin
+    let seen = Hashtbl.create total in
+    List.fold_left
+      (fun acc l ->
+         let kept = List.filter (fun x -> not (Hashtbl.mem seen x)) l in
+         List.iter (fun x -> Hashtbl.replace seen x ()) l;
+         List.rev_append (List.rev kept) acc)
+      [] (List.rev parts)
+  end
+  ;;
+
 (******************************************************************)
 (*                       PRINTING FUNCTIONS                       *)
 (******************************************************************)
@@ -137,40 +157,33 @@ let rec string_of_formulas = function
     | head::tail -> string_of_formula head ^ ",\n" ^ string_of_formulas tail
     ;;
 
+(* A list of clauses, each one printed as prefix ^ clause ^ suffix and *)
+(* separated by ", \n".  Uses a buffer: building the string by          *)
+(* repeated ^ copies the tail again and again (quadratic).              *)
+let string_of_clauses prefix suffix clauses =
+  let b = Buffer.create 4096 in
+  List.iteri
+    (fun i clause ->
+       if i > 0 then Buffer.add_string b ", \n";
+       Buffer.add_string b prefix;
+       List.iteri
+         (fun j lit ->
+            if j > 0 then Buffer.add_string b ", ";
+            Buffer.add_string b (string_of_formula lit))
+         clause;
+       Buffer.add_string b suffix)
+    clauses;
+  Buffer.contents b
+  ;;
+
 (* initial clause set to string *)
-let rec string_of_i_clausesAux = function
-    | [] -> ""
-    | head::[]  -> "or([" ^ string_of_clause head ^ "])"
-    | head::tail  -> "or([" ^ string_of_clause head ^ "]), \n" ^ 
-                                   string_of_i_clausesAux tail
-    ;;
-let string_of_i_clauses clauses =  string_of_i_clausesAux clauses;;
-
+let string_of_i_clauses clauses = string_of_clauses "or([" "])" clauses;;
 (* universal clause set to string *)
-let rec string_of_u_clausesAux = function
-    | [] -> ""
-    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
-    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
-                                   string_of_u_clausesAux tail
-    ;;
-let string_of_u_clauses clauses =  string_of_u_clausesAux clauses;;
-
+let string_of_u_clauses clauses = string_of_clauses "always(or([" "]))" clauses;;
 (* step clause set to string *)
-let rec string_of_s_clausesAux = function
-    | [] -> ""
-    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
-    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
-                                   string_of_s_clausesAux tail
-    ;;
-let string_of_s_clauses clauses =  string_of_s_clausesAux clauses;;
+let string_of_s_clauses clauses = string_of_clauses "always(or([" "]))" clauses;;
 (* eventuality clause set to string *)
-let rec string_of_e_clausesAux = function
-    | [] -> ""
-    | head::[]  -> "always(or([" ^ string_of_clause head ^ "]))"
-    | head::tail  -> "always(or([" ^ string_of_clause head ^ "])), \n" ^ 
-                                   string_of_e_clausesAux tail
-    ;;
-let string_of_e_clauses clauses =  string_of_e_clausesAux clauses;;
+let string_of_e_clauses clauses = string_of_clauses "always(or([" "]))" clauses;;
 
 
 (******************************************************************)
@@ -235,19 +248,6 @@ let rec isTemporalFree formula =
    | Exists (v,x) -> isTemporalFree x
    | _ -> (*(debug "isTempralFree: returning True");*) true (* True/False *)
    ;;
-
-(* Ordering on formulas (used in simplifications) *)
-let myLess (f:formula) (g:formula) =  match (f,g) with
-    | (Literal(Atom(a1, vlist1)),Literal(Atom(a2, vlist2))) -> 
-         Atom(a1, vlist1) < Atom(a2, vlist2)
-    | (Literal(Atom(a1, vlist1)),Literal(NotAtom(a2, vlist2))) ->
-         Atom(a1, vlist1) < Atom(a2, vlist2)
-    | (Literal(NotAtom(a1, vlist1)),Literal(Atom(a2, vlist2))) ->
-         Atom(a1, vlist1) < Atom(a2, vlist2)
-    | (Literal(NotAtom(a1, vlist1)),Literal(NotAtom(a2, vlist2))) ->
-         Atom(a1, vlist1) < Atom(a2, vlist2)
-    | (f,g) -> f < g
-    ;;
 
 (******************************************************************)
 (*              EXTRACT AND TRANSFORM SUB-ELEMNTS                 *)
@@ -344,7 +344,7 @@ let rec nnf = function
   | Until(f,g) -> Until(nnf f, nnf g)
   | Unless(f,g) -> Unless(nnf f, nnf g)
 and
-   negate form = debug("negate called: " ^ (string_of_formula form)); match form with
+   negate form = match form with
   | True -> False
   | False -> True
   | Literal(l) ->
@@ -364,7 +364,7 @@ and
   | AlwaysP(f) -> SometimeP(negate f)
   | SometimeP(f) -> AlwaysP(negate f)
   | Next(f) -> Next(negate f)
-  | Until(f,g) -> debug("f = "^(string_of_formula f) ^ "   g = " ^ (string_of_formula g)); Unless(negate g,And(negate f, negate g))
+  | Until(f,g) -> Unless(negate g,And(negate f, negate g))
   | Unless(f,g) -> Until(negate g, And(negate f, negate g))
  ;;
 
@@ -372,194 +372,166 @@ and
 (******************************************************************)
 (*               SIMPLIFICATION OF THE FORMULA IN NNF             *)
 (******************************************************************)
+(* The simplifier is a set of local rewrite rules (elementarySimplify)  *)
+(* that is applied to the whole formula again and again until nothing   *)
+(* changes.  Many rules only move a sub-formula one step (e.g. the      *)
+(* "normalisation" rules sort a conjunction/disjunction chain by        *)
+(* swapping neighbours), so a formula of size n can need O(n) passes.   *)
+(*                                                                      *)
+(* The original implementation made every pass cost far more than O(n): *)
+(*  - debug "..." ^ string_of_formula f was evaluated at every node       *)
+(*    even though debug is a no-op (OCaml is strict), which is           *)
+(*    O(|f| * depth) string copying per node;                            *)
+(*  - every guard "p = negate q" built the whole negation of q;          *)
+(*  - equality tests and the fixpoint test compared whole trees;         *)
+(*  - every pass re-simplified all the sub-formulas that had already     *)
+(*    reached their normal form.                                         *)
+(*                                                                      *)
+(* The implementation below computes exactly the same sequence of        *)
+(* formulas (and therefore exactly the same result) but works on         *)
+(* hash-consed formulas:                                                 *)
+(*  - structurally equal formulas are physically equal, so "p = q" and   *)
+(*    the fixpoint test are O(1);                                        *)
+(*  - elementarySimplify is a pure function, so its result is memoised   *)
+(*    in each node: in every pass only the parts of the formula that     *)
+(*    changed in the previous pass are visited again;                     *)
+(*  - "p = negate q" is decided by a structural walk that does not build *)
+(*    the negation and stops at the first mismatch;                      *)
+(*  - the ordering used by the normalisation rules is a re-implementation *)
+(*    of OCaml's polymorphic comparison on the formula type, so the       *)
+(*    rules make the same decisions as before.                            *)
+(* The original simplifier is kept as simplifyReference (option -sref)    *)
+(* so the two can be compared on new inputs.                              *)
 
-(* Apply one simplification step *)
-let rec elementarySimplify form = debug ("elementarySimplify called with " ^(string_of_formula form)); 
-match form with
-    (* Jenssen simplifications *)
-    | Not(False) -> debug "1 "; 
-   	    True
-    | Not(True)   -> debug "2 "; 
- 	    False
-    | Next(False) -> debug "3 "; 
- 	    False
-    | Next(True)  -> debug "4 "; 
- 	    True
-    | Sometime(False) -> debug "5 "; 
- 	    False
-    | Sometime(True) -> debug "6 "; 
- 	    True
-    | Always(False) -> debug "7 "; 
- 	    False
-    | Always(True) -> debug "8 "; 
- 	    True
-    | Forall(_, True) -> debug "75"; 
-        True
-    | Forall(_, False) -> debug "76";
-        False
-    | Exists(_, True) -> debug "77";
-        True
-    | Exists(_, False) -> debug "78";
-        False
-    (*| Sometime(Next(f)) -> debug " "; 
- Next(Sometime(f)) -- same number of clauses*)
-    | Sometime(Sometime(f)) -> debug "9 "; 
- 	    Sometime(elementarySimplify f)
-    | Sometime(Always(Sometime(f))) -> debug "10 "; 
- 	    Always(Sometime(elementarySimplify f))
-    | Sometime(Until(f,g)) -> debug "11 "; 
- 	    Sometime(elementarySimplify g)
-    (*| Always(Next(f)) -> debug " "; 
- Next(Always(f)) -- same number of clauses *)
-    | Always(Always(f)) -> debug "12 "; 
- 	    Always(elementarySimplify f)
-    | Always(Sometime(Always(f))) -> debug "13 "; 
- 	    Sometime(Always(elementarySimplify f))
-     (*changed from Until to Unless!!!*)
-    | Always(Unless(f,g)) -> debug "14 "; 
- 	    Always(Or((elementarySimplify f), (elementarySimplify g)))
-    (* *)
-    | Until(False, f) -> debug "15 "; 
- 	    elementarySimplify f
-    | Until(f, False) -> debug "16 "; 
- 	    False
-    | Until(True, f) -> debug "17 "; 
- 	    Sometime(elementarySimplify f)
-    | Until(f, True) -> debug "18 "; 
- 	    True
-    | Until(Next(f), Next(g)) -> debug ("19: "); debug((string_of_formula f) ^ " : " ^ (string_of_formula g)); 
- 	    Next(Until((elementarySimplify f), (elementarySimplify g))) (* one clause gained *)
-    | Until(f, Sometime(g)) -> debug "20 "; 
- 	    Sometime(elementarySimplify g)
-    | Until(p, q) when debug("c1"); ((isTemporalLiteral p )&& (isTemporalLiteral q) && (p=(negate q))) -> debug ("21 : p = "); debug((string_of_formula p) ^ " : q = " ^ (string_of_formula q)); 
-	    Sometime(elementarySimplify q)
-(*
-    | Until(p, q) when q=(negate p) -> debug "22 "; 
- 	    Sometime(p)
-*)
-    | Until(f,g) when f=g -> debug "23 "; 
- 	    elementarySimplify f
-    | Unless(False, f) -> debug "24 "; 
- 	    elementarySimplify f
-    | Unless(f, False) -> debug "25 "; 
- 	    Always(elementarySimplify f)
-    | Unless(True, f) -> debug "26 "; 
- 	    True
-    | Unless(f, True) -> debug "27 "; 
- 	    True
-    | Unless(Next(f), Next(g)) -> debug "28 "; 
- 	    Next(Unless((elementarySimplify f), (elementarySimplify g))) (* one clause gained *)
-    | Unless(Always(f), g) -> debug "29 "; 
- 	    Or((Always(elementarySimplify f)), ((elementarySimplify g)))
-    | Unless(p, q) when ((isTemporalLiteral p )&& (isTemporalLiteral q) && p=(negate q)) -> debug "30 "; 
- 	    True
-(*
-    | Unless(p, q) when q=(negate p) -> debug "31 "; 
- 	True
-*)
-    | Unless(f,g) when f=g -> debug "32 "; 
- 	    elementarySimplify f
-    (* *)
-    | And(False, f) -> debug "33 "; 
- 	    False
-    | And(True, f) -> debug "34 "; 
- 	    elementarySimplify f
-    | And(f, False) -> debug "35 "; 
- 	    False
-    | And(f, True) -> debug "36 "; 
-  	    elementarySimplify f
-    | And(Next(f), Next(g)) -> debug "37 "; 
- 	    Next(And((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained *)
-    | And(Always(f), Always(g)) -> debug "38 "; 
- 	    Always(And((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained *)
-    | And(p, q) when p=q -> debug "39 "; 
-  	    elementarySimplify p 
-    | And(p, q) when p=(negate q) -> debug "40 "; 
-  	    False
-    | And(p, q) when q=(negate p) -> debug "41 "; 
-  	    False
-    | Or(False, f) -> debug "42 "; 
- 	    elementarySimplify f
-    | Or(True, f) -> debug "43 "; 
- 	    True
-    | Or(f, False) -> debug "44 "; 
- 	    elementarySimplify f
-    | Or(f, True) -> debug "45 "; 
- 	    True
-    | Or(Next(f), Next(g)) -> debug "46 "; 
- 	    Next(Or((elementarySimplify f),(elementarySimplify g))) (* 2 clauses gained *)
-    | Or(Sometime(f), Sometime(g)) -> debug "47 "; 
- 	    Sometime(Or((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained*)
-    | Or(p, q) when p=q -> debug "48 "; 
- 	    elementarySimplify p
-    | Or(p, q) when p=(negate q) -> debug "49 "; 
- 	    True
-    | Or(p, q) when q=(negate p) -> debug "50 "; 
- 	    True
-    (* Trying to "normalise" subformulae *)
-    | And(f,g) when 
-        ((match g with And(_,_) -> false | _ -> true )&&
-	 (myLess g f)) 
-	-> debug ("51 : AND : "); debug ((string_of_formula f ) ^ " : " ^ (string_of_formula g)); 
-  	    And(elementarySimplify g, elementarySimplify f)
-    | Or(f,g) when 
-        ((match g with Or(_,_) -> false | _ -> true )&&
-	 (myLess g f)) 
-	-> debug "52 "; 
-  	    Or(elementarySimplify g, elementarySimplify f)
-    | And(And(f,g), h) -> debug "53 "; 
- 	    And(elementarySimplify f, And(elementarySimplify g, elementarySimplify h))
-    | Or(Or(f,g), h) -> debug "54 "; 
- 	    Or(elementarySimplify f, Or(elementarySimplify g,elementarySimplify h))
-    | And(f, And(g,h)) when (myLess g f) -> debug "55 "; 
- 	    And(elementarySimplify g, And(elementarySimplify f,elementarySimplify h))
-    | Or(f, Or(g,h)) when (myLess g f) -> debug "56 "; 
- 	    Or(elementarySimplify g, Or(elementarySimplify f, elementarySimplify h))
-    (* *)
-    | And(p, And(q,r)) when p=q -> debug "57 "; 
-  	    And(elementarySimplify p,elementarySimplify r)
-    | And(p, And(q,r)) when p=(negate q) -> debug "58 "; 
-  	    False
-    | And(p, And(q,r)) when q=(negate p) -> debug "59 "; 
-  	    False
-    | Or(p, Or(q,r)) when p=q -> debug "60 "; 
-  	    Or(elementarySimplify p,elementarySimplify r)
-    | Or(p, Or(q,r)) when p=(negate q) -> debug "61 "; 
-  	    True
-    | Or(p, Or(q,r)) when q=(negate p) -> debug "62 "; 
-  	    True
-    (* none of the above worked *)
-    (* go  inside *)
-    | And(f,g) -> debug "63 "; 
- 	    And(elementarySimplify f, elementarySimplify g)
-    | Or(f,g) -> debug "64 "; 
- 	    Or(elementarySimplify f, elementarySimplify g)
-    | Implies(f,g) -> debug "65 "; 
- 	    Implies(elementarySimplify f, elementarySimplify g)
-    | Not(f) -> debug "66 "; 
- 	    Not(elementarySimplify f)
-    | Forall(v, f) -> debug "67 "; 
- 	    Forall(v, elementarySimplify f)
-    | Exists(v, f) -> debug "68 "; 
- 	    Exists(v, elementarySimplify f)
-    | Always(f) -> debug "69 "; 
- 	    Always(elementarySimplify f)
-    | Sometime(f) -> debug "70 "; 
- 	    Sometime(elementarySimplify f)
-    | Next(f) -> debug ("71 : "); debug((string_of_formula f)); 
- 	    Next(elementarySimplify f)
-    | Until(f,g) -> debug ("72 : UNTIL : "); debug((string_of_formula f) ^ " : " ^ (string_of_formula g)); 
- 	    Until(elementarySimplify f, elementarySimplify g)
-    | Unless(f,g) -> debug ("73 : "); debug((string_of_formula f) ^ " : " ^  (string_of_formula g)); 
- 	    Unless(elementarySimplify f,elementarySimplify g)
-    (* constants True/False*)
-    | x -> debug ("74 : "); debug((string_of_formula x)); 
- 	    x
+(* ---------- Reference implementation (the original rules) ---------- *)
+
+(* Ordering on formulas (used in simplifications) *)
+let myLess (f:formula) (g:formula) =  match (f,g) with
+    | (Literal(Atom(a1, vlist1)),Literal(Atom(a2, vlist2))) ->
+         Atom(a1, vlist1) < Atom(a2, vlist2)
+    | (Literal(Atom(a1, vlist1)),Literal(NotAtom(a2, vlist2))) ->
+         Atom(a1, vlist1) < Atom(a2, vlist2)
+    | (Literal(NotAtom(a1, vlist1)),Literal(Atom(a2, vlist2))) ->
+         Atom(a1, vlist1) < Atom(a2, vlist2)
+    | (Literal(NotAtom(a1, vlist1)),Literal(NotAtom(a2, vlist2))) ->
+         Atom(a1, vlist1) < Atom(a2, vlist2)
+    | (f,g) -> f < g
     ;;
 
-(* Apply simplification steps while possible *)
-let simplify (form:formula) (channel:out_channel) (isVerbose:bool) = 
-   debug("simplify " ^ (string_of_formula form));
+(* Apply one simplification step *)
+let rec elementarySimplify form =
+match form with
+    (* Jenssen simplifications *)
+    | Not(False) -> True
+    | Not(True)   -> False
+    | Next(False) -> False
+    | Next(True)  -> True
+    | Sometime(False) -> False
+    | Sometime(True) -> True
+    | Always(False) -> False
+    | Always(True) -> True
+    | Forall(_, True) -> True
+    | Forall(_, False) -> False
+    | Exists(_, True) -> True
+    | Exists(_, False) -> False
+    (*| Sometime(Next(f)) -> Next(Sometime(f)) -- same number of clauses*)
+    | Sometime(Sometime(f)) -> Sometime(elementarySimplify f)
+    | Sometime(Always(Sometime(f))) -> Always(Sometime(elementarySimplify f))
+    | Sometime(Until(f,g)) -> Sometime(elementarySimplify g)
+    (*| Always(Next(f)) -> Next(Always(f)) -- same number of clauses *)
+    | Always(Always(f)) -> Always(elementarySimplify f)
+    | Always(Sometime(Always(f))) -> Sometime(Always(elementarySimplify f))
+     (*changed from Until to Unless!!!*)
+    | Always(Unless(f,g)) ->
+ 	    Always(Or((elementarySimplify f), (elementarySimplify g)))
+    (* *)
+    | Until(False, f) -> elementarySimplify f
+    | Until(f, False) -> False
+    | Until(True, f) -> Sometime(elementarySimplify f)
+    | Until(f, True) -> True
+    | Until(Next(f), Next(g)) ->
+ 	    Next(Until((elementarySimplify f), (elementarySimplify g))) (* one clause gained *)
+    | Until(f, Sometime(g)) -> Sometime(elementarySimplify g)
+    | Until(p, q) when ((isTemporalLiteral p )&& (isTemporalLiteral q) && (p=(negate q))) ->
+	    Sometime(elementarySimplify q)
+    | Until(f,g) when f=g -> elementarySimplify f
+    | Unless(False, f) -> elementarySimplify f
+    | Unless(f, False) -> Always(elementarySimplify f)
+    | Unless(True, f) -> True
+    | Unless(f, True) -> True
+    | Unless(Next(f), Next(g)) ->
+ 	    Next(Unless((elementarySimplify f), (elementarySimplify g))) (* one clause gained *)
+    | Unless(Always(f), g) ->
+ 	    Or((Always(elementarySimplify f)), ((elementarySimplify g)))
+    | Unless(p, q) when ((isTemporalLiteral p )&& (isTemporalLiteral q) && p=(negate q)) ->
+ 	    True
+    | Unless(f,g) when f=g -> elementarySimplify f
+    (* *)
+    | And(False, f) -> False
+    | And(True, f) -> elementarySimplify f
+    | And(f, False) -> False
+    | And(f, True) -> elementarySimplify f
+    | And(Next(f), Next(g)) ->
+ 	    Next(And((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained *)
+    | And(Always(f), Always(g)) ->
+ 	    Always(And((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained *)
+    | And(p, q) when p=q -> elementarySimplify p
+    | And(p, q) when p=(negate q) -> False
+    | And(p, q) when q=(negate p) -> False
+    | Or(False, f) -> elementarySimplify f
+    | Or(True, f) -> True
+    | Or(f, False) -> elementarySimplify f
+    | Or(f, True) -> True
+    | Or(Next(f), Next(g)) ->
+ 	    Next(Or((elementarySimplify f),(elementarySimplify g))) (* 2 clauses gained *)
+    | Or(Sometime(f), Sometime(g)) ->
+ 	    Sometime(Or((elementarySimplify f), (elementarySimplify g))) (* 2 clauses gained*)
+    | Or(p, q) when p=q -> elementarySimplify p
+    | Or(p, q) when p=(negate q) -> True
+    | Or(p, q) when q=(negate p) -> True
+    (* Trying to "normalise" subformulae *)
+    | And(f,g) when
+        ((match g with And(_,_) -> false | _ -> true )&&
+	 (myLess g f))
+	-> And(elementarySimplify g, elementarySimplify f)
+    | Or(f,g) when
+        ((match g with Or(_,_) -> false | _ -> true )&&
+	 (myLess g f))
+	-> Or(elementarySimplify g, elementarySimplify f)
+    | And(And(f,g), h) ->
+ 	    And(elementarySimplify f, And(elementarySimplify g, elementarySimplify h))
+    | Or(Or(f,g), h) ->
+ 	    Or(elementarySimplify f, Or(elementarySimplify g,elementarySimplify h))
+    | And(f, And(g,h)) when (myLess g f) ->
+ 	    And(elementarySimplify g, And(elementarySimplify f,elementarySimplify h))
+    | Or(f, Or(g,h)) when (myLess g f) ->
+ 	    Or(elementarySimplify g, Or(elementarySimplify f, elementarySimplify h))
+    (* *)
+    | And(p, And(q,r)) when p=q -> And(elementarySimplify p,elementarySimplify r)
+    | And(p, And(q,r)) when p=(negate q) -> False
+    | And(p, And(q,r)) when q=(negate p) -> False
+    | Or(p, Or(q,r)) when p=q -> Or(elementarySimplify p,elementarySimplify r)
+    | Or(p, Or(q,r)) when p=(negate q) -> True
+    | Or(p, Or(q,r)) when q=(negate p) -> True
+    (* none of the above worked *)
+    (* go  inside *)
+    | And(f,g) -> And(elementarySimplify f, elementarySimplify g)
+    | Or(f,g) -> Or(elementarySimplify f, elementarySimplify g)
+    | Implies(f,g) -> Implies(elementarySimplify f, elementarySimplify g)
+    | Not(f) -> Not(elementarySimplify f)
+    | Forall(v, f) -> Forall(v, elementarySimplify f)
+    | Exists(v, f) -> Exists(v, elementarySimplify f)
+    | Always(f) -> Always(elementarySimplify f)
+    | Sometime(f) -> Sometime(elementarySimplify f)
+    | Next(f) -> Next(elementarySimplify f)
+    | Until(f,g) -> Until(elementarySimplify f, elementarySimplify g)
+    | Unless(f,g) -> Unless(elementarySimplify f,elementarySimplify g)
+    (* constants True/False*)
+    | x -> x
+    ;;
+
+(* Apply simplification steps while possible (original algorithm) *)
+let simplifyReference (form:formula) (channel:out_channel) (isVerbose:bool) =
    let tmpform = ref form
    and tmpsimp = ref (elementarySimplify form)
    in
@@ -570,6 +542,387 @@ let simplify (form:formula) (channel:out_channel) (isVerbose:bool) =
      tmpform := !tmpsimp;
      tmpsimp := elementarySimplify !tmpform
    done ; !tmpform
+;;
+
+(* ---------- Hash-consed formulas ---------- *)
+
+(* A node of a hash-consed formula.  Two nodes are structurally equal  *)
+(* iff they are physically equal.  [simp] caches elementarySimplify.   *)
+(* [simp] is [noSimp] while not yet computed.                          *)
+type hnode = { id : int; d : hdesc; mutable simp : hnode }
+and hdesc =
+  | HTrue
+  | HFalse
+  | HLit of literal
+  | HAnd of hnode * hnode
+  | HOr of hnode * hnode
+  | HImplies of hnode * hnode
+  | HNot of hnode
+  | HForall of varlist * hnode
+  | HExists of varlist * hnode
+  | HAlways of hnode
+  | HAlwaysP of hnode
+  | HSometime of hnode
+  | HSometimeP of hnode
+  | HNext of hnode
+  | HUntil of hnode * hnode
+  | HUnless of hnode * hnode
+
+module HDesc = struct
+  type t = hdesc
+  (* children are already hash-consed: compare them physically *)
+  let equal a b = match a, b with
+    | HTrue, HTrue | HFalse, HFalse -> true
+    | HLit l1, HLit l2 -> l1 = l2
+    | HAnd(a1,b1), HAnd(a2,b2) | HOr(a1,b1), HOr(a2,b2)
+    | HImplies(a1,b1), HImplies(a2,b2)
+    | HUntil(a1,b1), HUntil(a2,b2) | HUnless(a1,b1), HUnless(a2,b2) ->
+        a1 == a2 && b1 == b2
+    | HNot a1, HNot a2 | HAlways a1, HAlways a2 | HAlwaysP a1, HAlwaysP a2
+    | HSometime a1, HSometime a2 | HSometimeP a1, HSometimeP a2
+    | HNext a1, HNext a2 -> a1 == a2
+    | HForall(v1,a1), HForall(v2,a2) | HExists(v1,a1), HExists(v2,a2) ->
+        a1 == a2 && v1 = v2
+    | _ -> false
+  let comb k a b = (k * 65599 + a) * 65599 + b
+  let hash = function
+    | HTrue -> 1
+    | HFalse -> 2
+    | HLit l -> Hashtbl.hash l
+    | HAnd(a,b) -> comb 3 a.id b.id
+    | HOr(a,b) -> comb 4 a.id b.id
+    | HImplies(a,b) -> comb 5 a.id b.id
+    | HNot a -> comb 6 a.id 0
+    | HForall(v,a) -> comb 7 (Hashtbl.hash v) a.id
+    | HExists(v,a) -> comb 8 (Hashtbl.hash v) a.id
+    | HAlways a -> comb 9 a.id 0
+    | HAlwaysP a -> comb 10 a.id 0
+    | HSometime a -> comb 11 a.id 0
+    | HSometimeP a -> comb 12 a.id 0
+    | HNext a -> comb 13 a.id 0
+    | HUntil(a,b) -> comb 14 a.id b.id
+    | HUnless(a,b) -> comb 15 a.id b.id
+end
+
+module HTbl = Hashtbl.Make(HDesc)
+
+let rec noSimp = { id = -1; d = HTrue; simp = noSimp }
+
+let hTable : hnode HTbl.t ref = ref (HTbl.create 4096)
+let hCounter = ref 0
+
+let mk d =
+  match HTbl.find_opt !hTable d with
+  | Some n -> n
+  | None ->
+    incr hCounter;
+    let n = { id = !hCounter; d = d; simp = noSimp } in
+    HTbl.add !hTable d n; n
+
+let hTrue = mk HTrue
+let hFalse = mk HFalse
+
+let rec hOfFormula = function
+  | True -> hTrue
+  | False -> hFalse
+  | Literal l -> mk (HLit l)
+  | And(f,g) -> let a = hOfFormula f in mk (HAnd(a, hOfFormula g))
+  | Or(f,g) -> let a = hOfFormula f in mk (HOr(a, hOfFormula g))
+  | Implies(f,g) -> let a = hOfFormula f in mk (HImplies(a, hOfFormula g))
+  | Not f -> mk (HNot (hOfFormula f))
+  | Forall(v,f) -> mk (HForall(v, hOfFormula f))
+  | Exists(v,f) -> mk (HExists(v, hOfFormula f))
+  | Always f -> mk (HAlways (hOfFormula f))
+  | AlwaysP f -> mk (HAlwaysP (hOfFormula f))
+  | Sometime f -> mk (HSometime (hOfFormula f))
+  | SometimeP f -> mk (HSometimeP (hOfFormula f))
+  | Next f -> mk (HNext (hOfFormula f))
+  | Until(f,g) -> let a = hOfFormula f in mk (HUntil(a, hOfFormula g))
+  | Unless(f,g) -> let a = hOfFormula f in mk (HUnless(a, hOfFormula g))
+
+(* Back to the ordinary representation; shared nodes stay shared. *)
+let hToFormula n =
+  let memo = Hashtbl.create 1024 in
+  let rec conv n =
+    match Hashtbl.find_opt memo n.id with
+    | Some f -> f
+    | None ->
+      let f = match n.d with
+        | HTrue -> True
+        | HFalse -> False
+        | HLit l -> Literal l
+        | HAnd(a,b) -> let x = conv a in And(x, conv b)
+        | HOr(a,b) -> let x = conv a in Or(x, conv b)
+        | HImplies(a,b) -> let x = conv a in Implies(x, conv b)
+        | HNot a -> Not (conv a)
+        | HForall(v,a) -> Forall(v, conv a)
+        | HExists(v,a) -> Exists(v, conv a)
+        | HAlways a -> Always (conv a)
+        | HAlwaysP a -> AlwaysP (conv a)
+        | HSometime a -> Sometime (conv a)
+        | HSometimeP a -> SometimeP (conv a)
+        | HNext a -> Next (conv a)
+        | HUntil(a,b) -> let x = conv a in Until(x, conv b)
+        | HUnless(a,b) -> let x = conv a in Unless(x, conv b)
+      in Hashtbl.add memo n.id f; f
+  in conv n
+
+(* Exactly OCaml's polymorphic compare on the corresponding [formula]s: *)
+(* constant constructors (True < False) come before all others, which   *)
+(* are ordered by constructor (declaration order) and then fieldwise.   *)
+let hTag = function
+  | HTrue | HFalse -> -1
+  | HLit _ -> 0 | HAnd _ -> 1 | HOr _ -> 2 | HImplies _ -> 3 | HNot _ -> 4
+  | HForall _ -> 5 | HExists _ -> 6 | HAlways _ -> 7 | HAlwaysP _ -> 8
+  | HSometime _ -> 9 | HSometimeP _ -> 10 | HNext _ -> 11 | HUntil _ -> 12
+  | HUnless _ -> 13
+
+(* Specialised versions of the polymorphic compare on arguments and   *)
+(* literals (same results, much faster than the generic compare).     *)
+let rec compareStrings l1 l2 = match l1, l2 with
+  | [], [] -> 0
+  | [], _ -> -1
+  | _, [] -> 1
+  | x::xs, y::ys -> let c = String.compare x y in
+                    if c <> 0 then c else compareStrings xs ys
+
+let compareArg a b = match a, b with
+  | Variable x, Variable y | Constant x, Constant y -> String.compare x y
+  | Skolem(x,vx), Skolem(y,vy) ->
+      let c = String.compare x y in if c <> 0 then c else compareStrings vx vy
+  | Variable _, _ -> -1
+  | _, Variable _ -> 1
+  | Constant _, _ -> -1
+  | _, Constant _ -> 1
+
+let rec compareArgs l1 l2 = match l1, l2 with
+  | [], [] -> 0
+  | [], _ -> -1
+  | _, [] -> 1
+  | x::xs, y::ys -> let c = compareArg x y in
+                    if c <> 0 then c else compareArgs xs ys
+
+let compareLiteral l1 l2 = match l1, l2 with
+  | Atom(a1,v1), Atom(a2,v2) | NotAtom(a1,v1), NotAtom(a2,v2) ->
+      let c = String.compare a1 a2 in if c <> 0 then c else compareArgs v1 v2
+  | Atom _, NotAtom _ -> -1
+  | NotAtom _, Atom _ -> 1
+
+let rec hCompare a b =
+  if a == b then 0 else
+  match a.d, b.d with
+  | HTrue, _ -> -1          (* b is not True: a and b differ *)
+  | _, HTrue -> 1
+  | HFalse, _ -> -1
+  | _, HFalse -> 1
+  | da, db ->
+    let ta = hTag da and tb = hTag db in
+    if ta <> tb then compare ta tb else
+    match da, db with
+    | HLit l1, HLit l2 -> compareLiteral l1 l2
+    | HAnd(a1,b1), HAnd(a2,b2) | HOr(a1,b1), HOr(a2,b2)
+    | HImplies(a1,b1), HImplies(a2,b2)
+    | HUntil(a1,b1), HUntil(a2,b2) | HUnless(a1,b1), HUnless(a2,b2) ->
+        let c = hCompare a1 a2 in if c <> 0 then c else hCompare b1 b2
+    | HNot a1, HNot a2 | HAlways a1, HAlways a2 | HAlwaysP a1, HAlwaysP a2
+    | HSometime a1, HSometime a2 | HSometimeP a1, HSometimeP a2
+    | HNext a1, HNext a2 -> hCompare a1 a2
+    | HForall(v1,a1), HForall(v2,a2) | HExists(v1,a1), HExists(v2,a2) ->
+        let c = compareStrings v1 v2 in if c <> 0 then c else hCompare a1 a2
+    | _ -> assert false
+
+(* myLess on hash-consed formulas *)
+let hLess f g = match f.d, g.d with
+  | HLit (Atom(a1,v1) | NotAtom(a1,v1)), HLit (Atom(a2,v2) | NotAtom(a2,v2)) ->
+      (* = Atom(a1, v1) < Atom(a2, v2) *)
+      let c = String.compare a1 a2 in
+      c < 0 || (c = 0 && compareArgs v1 v2 < 0)
+  | _ -> hCompare f g < 0
+
+let hIsTemporalLiteral n = match n.d with
+  | HLit _ | HNext { d = HLit _; _ } -> true
+  | _ -> false
+
+let hNnf n = hOfFormula (nnf (hToFormula n))
+
+(* hEqNeg p q  <=>  p = negate q   (without building negate q) *)
+let rec hEqNeg p q = match q.d, p.d with
+  | HTrue, _ -> p == hFalse
+  | HFalse, _ -> p == hTrue
+  | HLit (Atom(a,v)), HLit (NotAtom(a',v')) -> a = a' && v = v'
+  | HLit (NotAtom(a,v)), HLit (Atom(a',v')) -> a = a' && v = v'
+  | HAnd(f,g), HOr(c,d) | HOr(f,g), HAnd(c,d) -> hEqNeg c f && hEqNeg d g
+  | HImplies(f,g), HAnd(c,d) -> c == hNnf f && hEqNeg d g
+  | HNot f, _ -> p == hNnf f
+  | HForall(v,f), HExists(v',c) | HExists(v,f), HForall(v',c) ->
+      v = v' && hEqNeg c f
+  | HAlways f, HSometime c | HSometime f, HAlways c
+  | HAlwaysP f, HSometimeP c | HSometimeP f, HAlwaysP c
+  | HNext f, HNext c -> hEqNeg c f
+  | HUntil(f,g), HUnless(a, { d = HAnd(b,c); _ })
+  | HUnless(f,g), HUntil(a, { d = HAnd(b,c); _ }) ->
+      hEqNeg a g && hEqNeg b f && hEqNeg c g
+  | _ -> false
+
+let mkAnd a b = mk (HAnd(a,b))
+let mkOr a b = mk (HOr(a,b))
+
+let isHAnd n = match n.d with HAnd _ -> true | _ -> false
+let isHOr n = match n.d with HOr _ -> true | _ -> false
+
+(* elementarySimplify on hash-consed formulas, memoised in the node. *)
+(* The rules, their order and their guards are those of the reference *)
+(* elementarySimplify above; "p = q" becomes "p == q" and              *)
+(* "p = negate q" becomes "hEqNeg p q".                                *)
+let rec hSimp n =
+  if n.simp != noSimp then n.simp
+  else begin let r = hSimpStep n in n.simp <- r; r end
+
+and hSimpStep n =
+  let es = hSimp in
+  match n.d with
+    | HNot { d = HFalse; _ } -> hTrue
+    | HNot { d = HTrue; _ } -> hFalse
+    | HNext { d = HFalse; _ } -> hFalse
+    | HNext { d = HTrue; _ } -> hTrue
+    | HSometime { d = HFalse; _ } -> hFalse
+    | HSometime { d = HTrue; _ } -> hTrue
+    | HAlways { d = HFalse; _ } -> hFalse
+    | HAlways { d = HTrue; _ } -> hTrue
+    | HForall(_, { d = HTrue; _ }) -> hTrue
+    | HForall(_, { d = HFalse; _ }) -> hFalse
+    | HExists(_, { d = HTrue; _ }) -> hTrue
+    | HExists(_, { d = HFalse; _ }) -> hFalse
+    | HSometime { d = HSometime f; _ } -> mk (HSometime (es f))
+    | HSometime { d = HAlways { d = HSometime f; _ }; _ } ->
+        mk (HAlways (mk (HSometime (es f))))
+    | HSometime { d = HUntil(_, g); _ } -> mk (HSometime (es g))
+    | HAlways { d = HAlways f; _ } -> mk (HAlways (es f))
+    | HAlways { d = HSometime { d = HAlways f; _ }; _ } ->
+        mk (HSometime (mk (HAlways (es f))))
+    | HAlways { d = HUnless(f,g); _ } -> mk (HAlways (mkOr (es f) (es g)))
+    (* *)
+    | HUntil({ d = HFalse; _ }, f) -> es f
+    | HUntil(_, { d = HFalse; _ }) -> hFalse
+    | HUntil({ d = HTrue; _ }, f) -> mk (HSometime (es f))
+    | HUntil(_, { d = HTrue; _ }) -> hTrue
+    | HUntil({ d = HNext f; _ }, { d = HNext g; _ }) ->
+        mk (HNext (mk (HUntil(es f, es g))))
+    | HUntil(_, { d = HSometime g; _ }) -> mk (HSometime (es g))
+    | HUntil(p, q) when hIsTemporalLiteral p && hIsTemporalLiteral q && hEqNeg p q ->
+        mk (HSometime (es q))
+    | HUntil(f, g) when f == g -> es f
+    | HUnless({ d = HFalse; _ }, f) -> es f
+    | HUnless(f, { d = HFalse; _ }) -> mk (HAlways (es f))
+    | HUnless({ d = HTrue; _ }, _) -> hTrue
+    | HUnless(_, { d = HTrue; _ }) -> hTrue
+    | HUnless({ d = HNext f; _ }, { d = HNext g; _ }) ->
+        mk (HNext (mk (HUnless(es f, es g))))
+    | HUnless({ d = HAlways f; _ }, g) -> mkOr (mk (HAlways (es f))) (es g)
+    | HUnless(p, q) when hIsTemporalLiteral p && hIsTemporalLiteral q && hEqNeg p q ->
+        hTrue
+    | HUnless(f, g) when f == g -> es f
+    (* *)
+    | HAnd({ d = HFalse; _ }, _) -> hFalse
+    | HAnd({ d = HTrue; _ }, f) -> es f
+    | HAnd(_, { d = HFalse; _ }) -> hFalse
+    | HAnd(f, { d = HTrue; _ }) -> es f
+    | HAnd({ d = HNext f; _ }, { d = HNext g; _ }) -> mk (HNext (mkAnd (es f) (es g)))
+    | HAnd({ d = HAlways f; _ }, { d = HAlways g; _ }) ->
+        mk (HAlways (mkAnd (es f) (es g)))
+    | HAnd(p, q) when p == q -> es p
+    | HAnd(p, q) when hEqNeg p q -> hFalse
+    | HAnd(p, q) when hEqNeg q p -> hFalse
+    | HOr({ d = HFalse; _ }, f) -> es f
+    | HOr({ d = HTrue; _ }, _) -> hTrue
+    | HOr(f, { d = HFalse; _ }) -> es f
+    | HOr(_, { d = HTrue; _ }) -> hTrue
+    | HOr({ d = HNext f; _ }, { d = HNext g; _ }) -> mk (HNext (mkOr (es f) (es g)))
+    | HOr({ d = HSometime f; _ }, { d = HSometime g; _ }) ->
+        mk (HSometime (mkOr (es f) (es g)))
+    | HOr(p, q) when p == q -> es p
+    | HOr(p, q) when hEqNeg p q -> hTrue
+    | HOr(p, q) when hEqNeg q p -> hTrue
+    (* Trying to "normalise" subformulae *)
+    | HAnd(f, g) when not (isHAnd g) && hLess g f -> mkAnd (es g) (es f)
+    | HOr(f, g) when not (isHOr g) && hLess g f -> mkOr (es g) (es f)
+    | HAnd({ d = HAnd(f,g); _ }, h) -> mkAnd (es f) (mkAnd (es g) (es h))
+    | HOr({ d = HOr(f,g); _ }, h) -> mkOr (es f) (mkOr (es g) (es h))
+    | HAnd(f, { d = HAnd(g,h); _ }) when hLess g f -> mkAnd (es g) (mkAnd (es f) (es h))
+    | HOr(f, { d = HOr(g,h); _ }) when hLess g f -> mkOr (es g) (mkOr (es f) (es h))
+    (* *)
+    | HAnd(p, { d = HAnd(q,r); _ }) when p == q -> mkAnd (es p) (es r)
+    | HAnd(p, { d = HAnd(q,_); _ }) when hEqNeg p q -> hFalse
+    | HAnd(p, { d = HAnd(q,_); _ }) when hEqNeg q p -> hFalse
+    | HOr(p, { d = HOr(q,r); _ }) when p == q -> mkOr (es p) (es r)
+    | HOr(p, { d = HOr(q,_); _ }) when hEqNeg p q -> hTrue
+    | HOr(p, { d = HOr(q,_); _ }) when hEqNeg q p -> hTrue
+    (* none of the above worked: go inside *)
+    | HAnd(f, g) -> mkAnd (es f) (es g)
+    | HOr(f, g) -> mkOr (es f) (es g)
+    | HImplies(f, g) -> mk (HImplies(es f, es g))
+    | HNot f -> mk (HNot (es f))
+    | HForall(v, f) -> mk (HForall(v, es f))
+    | HExists(v, f) -> mk (HExists(v, es f))
+    | HAlways f -> mk (HAlways (es f))
+    | HSometime f -> mk (HSometime (es f))
+    | HNext f -> mk (HNext (es f))
+    | HUntil(f, g) -> mk (HUntil(es f, es g))
+    | HUnless(f, g) -> mk (HUnless(es f, es g))
+    (* True, False, literals, alwaysp, sometimep *)
+    | HTrue | HFalse | HLit _ | HAlwaysP _ | HSometimeP _ -> n
+
+let hChildren n = match n.d with
+  | HTrue | HFalse | HLit _ -> []
+  | HNot a | HForall(_,a) | HExists(_,a) | HAlways a | HAlwaysP a
+  | HSometime a | HSometimeP a | HNext a -> [a]
+  | HAnd(a,b) | HOr(a,b) | HImplies(a,b) | HUntil(a,b) | HUnless(a,b) -> [a; b]
+
+(* Every pass creates new nodes and most nodes of the previous formula  *)
+(* become garbage, but the hash-consing table keeps them alive.  Keep   *)
+(* only the nodes of the current formula [root] (and True/False), and   *)
+(* forget the memoised results that point to dropped nodes.  Dropped    *)
+(* nodes are unreachable, so they can never be compared with new ones.  *)
+let hCompact root =
+  let live = HTbl.create (2 * HTbl.length !hTable / 8 + 1024) in
+  let rec mark n =
+    if not (HTbl.mem live n.d) then begin
+      HTbl.add live n.d n;
+      List.iter mark (hChildren n)
+    end in
+  mark hTrue; mark hFalse; mark root;
+  HTbl.iter
+    (fun _ n ->
+       if n.simp != noSimp then
+         match HTbl.find_opt live n.simp.d with
+         | Some m when m == n.simp -> ()
+         | _ -> n.simp <- noSimp)
+    live;
+  hTable := live
+
+(* Apply simplification steps while possible *)
+let simplify (form:formula) (channel:out_channel) (isVerbose:bool) =
+   let cur = ref (hOfFormula form) in
+   let next = ref (hSimp !cur) in
+   let liveSize = ref (HTbl.length !hTable) in
+   while !cur != !next do
+     if isVerbose then begin
+       output_string channel ("simplified to: " ^ string_of_formula (hToFormula !next));
+       print_newline ()
+     end;
+     cur := !next;
+     if HTbl.length !hTable > 4 * !liveSize + 100000 then begin
+       hCompact !cur;
+       liveSize := HTbl.length !hTable
+     end;
+     next := hSimp !cur
+   done;
+   let result = hToFormula !cur in
+   (* the nodes are no longer needed *)
+   hTable := HTbl.create 4096;
+   HTbl.add !hTable HTrue hTrue;
+   HTbl.add !hTable HFalse hFalse;
+   result
 ;;
 
 (******************************************************************)
@@ -593,15 +946,17 @@ let newLiteral varlist =
 (* The following functions are used to prevent the same subformulae *)
 (* To be named differently *)
 (* A list to keep all renamed formulas *)
-let seenList = ref (List.tl [(True,True)]);;
+(* (a hash table: Hashtbl.find returns the most recent binding, as     *)
+(* List.assoc did on the list used before)                             *)
+let seenTable : (formula, formula) Hashtbl.t = Hashtbl.create 1024;;
 
 (* already seen, get the name *)
-let isSeen (form:formula) = List.mem_assoc form !seenList;;
+let isSeen (form:formula) = Hashtbl.mem seenTable form;;
 
 (* set the name (when rename) *)
-let setSeen (form:formula) (name:formula) = seenList := (form, name)::!seenList;;
+let setSeen (form:formula) (name:formula) = Hashtbl.add seenTable form name;;
 
-let getSeen (form:formula) = List.assoc form !seenList
+let getSeen (form:formula) = Hashtbl.find seenTable form
 
 (* returns the formula representing the result of renaming formula with *)
 (* proposition: \always\forall (proposition => formula) *)
@@ -677,13 +1032,9 @@ let fodsnfselect form =
 (*                                                             *)
 (* ASSUME that formula is in NNF                               *)
 let rec dsnfWrap form = 
-    debug ("dsnfWrap input: " ^ (string_of_formula form));
     match form with
      | f when (isTemporalFree f) -> (f, [], [], [])
-     | And(x,y) -> 
-         let (iP1, uP1,sP1,eP1) = dsnfWrap x 
-         and (iP2, uP2,sP2,eP2) = dsnfWrap y 
-         in (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+     | And(x,y) -> dsnfWrapAnd x y
      | Always (f) when (isTemporalFree f) -> 
         (True, [f], [], [])
 
@@ -698,8 +1049,78 @@ let rec dsnfWrap form =
 (* else use the standard transformations *)
      | _ -> dsnf form
 
+(* dsnfWrap (And(x,y)) for a form that is not temporal free.  The        *)
+(* original code was                                                     *)
+(*    let r1 = dsnfWrap x and r2 = dsnfWrap y in                         *)
+(*    (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)       *)
+(* On a long right-nested conjunction this re-checks isTemporalFree of   *)
+(* every suffix and unions every small list with the growing list of     *)
+(* the remaining conjuncts: quadratic.  Here the right spine of the      *)
+(* conjunction is processed in one go, making the same calls in the same *)
+(* order, and the lists are combined with unionAll (union is             *)
+(* associative, so the result is the same).                              *)
+and dsnfWrapAnd x y =
+    let rec spine f acc = match f with
+      | And(a,b) -> spine b (a::acc)
+      | _ -> (List.rev acc, f) in
+    let (elems, last) = spine y [x] in
+    (* suffixFree.(i) = isTemporalFree of the conjunction starting at i *)
+    let n = List.length elems in
+    let elemsA = Array.of_list elems in
+    let suffixFree = Array.make (n + 1) (isTemporalFree last) in
+    for i = n - 1 downto 0 do
+      suffixFree.(i) <- isTemporalFree elemsA.(i) && suffixFree.(i+1)
+    done;
+    (* elemsA.(0) .. elemsA.(k-1) are processed by the And case; the    *)
+    (* conjunction starting at k is processed by dsnfWrap as a whole.   *)
+    let rec firstFree i = if i >= n || suffixFree.(i) then i else firstFree (i+1) in
+    let k = firstFree 1 in
+    let rec rest i = if i >= n then last else And(elemsA.(i), rest (i+1)) in
+    let parts = ref [] in
+    for i = 0 to k - 1 do parts := dsnfWrap elemsA.(i) :: !parts done;
+    parts := dsnfWrap (if k >= n then last else rest k) :: !parts;
+    combineAnd (List.rev !parts)
+
+(* (iP1,uP1,sP1,eP1) ... (iPn,uPn,sPn,ePn) to                            *)
+(* (And(iP1, And(... iPn)), union uP1 (union ... uPn), ...)              *)
+and combineWith mkConn parts =
+    let rec iP = function
+      | [(i,_,_,_)] -> i
+      | (i,_,_,_)::tl -> mkConn i (iP tl)
+      | [] -> assert false in
+    (iP parts,
+     unionAll (List.map (fun (_,u,_,_) -> u) parts),
+     unionAll (List.map (fun (_,_,s,_) -> s) parts),
+     unionAll (List.map (fun (_,_,_,e) -> e) parts))
+
+and combineAnd parts = combineWith (fun a b -> And(a,b)) parts
+and combineOr parts = combineWith (fun a b -> Or(a,b)) parts
+
+(* the And case of dsnf, processing the right spine in one go          *)
+(* (see dsnfWrapAnd): the conjunct y is processed by the And case iff  *)
+(* it is a conjunction that has not been seen (a conjunction is never  *)
+(* disjunctive).  isSeen is tested after the left conjuncts have been  *)
+(* processed, as before.                                               *)
+and dsnfAnd x y =
+    let rec go x y acc =
+      let r = dsnf x in
+      match y with
+      | And(x',y') when not (isSeen y) -> go x' y' (r::acc)
+      | _ -> List.rev (dsnf y :: r :: acc) in
+    combineAnd (go x y [])
+
+(* the same for the Or case without renaming *)
+and dsnfOr f g =
+    let rec go f g acc =
+      let r = dsnf f in
+      match g with
+      | Or(f',g') when not (isSeen g) && not (isDisjunctive g)
+                   && ((not !useFOrenaming) || (isLiteral f') || (isLiteral g')) ->
+          go f' g' (r::acc)
+      | _ -> List.rev (dsnf g :: r :: acc) in
+    combineOr (go f g [])
+
 and dsnf form =
-    debug ("dsnf input: " ^ (string_of_formula form));
   (*  if isTemporalFree form *)
   (*  then fodsnfselect form *)
   (*  else                   *)
@@ -715,19 +1136,13 @@ and dsnf form =
      | Not x  -> 
          let (iP,uP,sP,eP) = dsnf x 
          in (Not(iP), uP,sP,eP)
-     | And(x,y) -> 
-         let (iP1, uP1,sP1,eP1) = dsnf x 
-         and (iP2, uP2,sP2,eP2) = dsnf y 
-         in (And(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)
+     | And(x,y) -> dsnfAnd x y
   (*   | Or(x,y) -> 
          let (iP1, uP1,sP1,eP1) = dsnf x 
          and (iP2, uP2,sP2,eP2) = dsnf y 
          in (Or(iP1, iP2), union uP1 uP2, union sP1 sP2, union eP1 eP2)*)
       | Or(f, g) when ((not !useFOrenaming) || (isLiteral f) || (isLiteral g)) ->
-        let (iP1, uP1, sP1, eP1) = dsnf f
-        and (iP2, uP2, sP2, eP2) = dsnf g
-        in
-         (Or(iP1, iP2), (union uP1 uP2), (union sP1 sP2), (union eP1 eP2))
+        dsnfOr f g
       | Or(f, g) when (!useFOrenaming) (* both are non-litarls & useFOrenaming *) ->
          let newP = newLiteral (freeVars f)
          and (iP1, uP1, sP1, eP1) = dsnf f
@@ -951,28 +1366,30 @@ let rec cnfl = function
 (*                 CNF -> LIST OF CLAUSES                         *)
 (******************************************************************)
 (* CNF to a list of clauses *)
-let rec clausify = function
-    | Always(f) -> clausify f
-    | And(f,g) -> union (clausify f) (clausify g)
-    | Or(f,g) ->  [clausifyAux (Or(f,g))]
-    | True -> []
-    | False -> [[]]
-    | Literal(l) -> [[Literal(l)]]
+(* The clause lists of the conjuncts are combined by union (exactly as *)
+(* "union (clausify f) (clausify g)" did) but in one go: see unionAll. *)
+let rec clausifyParts form acc = match form with
+    | Always(f) -> clausifyParts f acc
+    | And(f,g) -> clausifyParts f (clausifyParts g acc)
+    | Or(f,g) ->  [clausifyAux (Or(f,g))] :: acc
+    | True -> acc
+    | False -> [[]] :: acc
+    | Literal(l) -> [[Literal(l)]] :: acc
     | _ -> raise Illegal3
-and clausifyAux = function
-    | Next(f) -> clausifyAux2 f
-    | Or(f,g) -> union (clausifyAux f) (clausifyAux g)
-    | x  -> [x]
-and clausifyAux2 = function
-    | Or(f,g) -> union (clausifyAux2 f) (clausifyAux2 g)
-    | x -> [Next(x)]
+and clausifyAux form = unionAll (clausifyAuxParts form [])
+and clausifyAuxParts form acc = match form with
+    | Next(f) -> clausifyAux2Parts f acc
+    | Or(f,g) -> clausifyAuxParts f (clausifyAuxParts g acc)
+    | x  -> [x] :: acc
+and clausifyAux2Parts form acc = match form with
+    | Or(f,g) -> clausifyAux2Parts f (clausifyAux2Parts g acc)
+    | x -> [Next(x)] :: acc
     ;;
 
+let clausify form = unionAll (clausifyParts form []);;
+
 (* same for a list of formulas*)
-let rec clausifyl = function
-    | head::tail -> union (clausify head) (clausifyl tail)
-    | [] -> []
-    ;;
+let clausifyl forms = unionAll (List.fold_right clausifyParts forms []);;
 
 
 
@@ -988,7 +1405,6 @@ let const var = Skolem("constant", [var]) ;;
 (* two clauses                                                          *)
 (* P(x) => \next Q(hidden(x)) and P(const(x)) => \next Q(const(x)       *)
 let foStepClause clause = 
- debug ("foStepClause clause = " ^ (string_of_formula clause));
  match clause with
   | Always(Or(lhs,rhs)) ->
    let varlist = freeVars clause
