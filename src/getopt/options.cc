@@ -90,6 +90,18 @@ TRPPPOptions::TRPPPOptions(int argc, char** argv)
 
     myUseFSR = args_info.FSR_flag;
 
+    myProfile = args_info.profile_flag;
+
+    myTimeLimit = 0;
+    if(args_info.time_limit_given)
+    {
+        if(args_info.time_limit_arg <= 0)
+        {
+            reportFailure("The time limit must be a positive number of seconds\n");
+        }
+        myTimeLimit = static_cast<unsigned int>(args_info.time_limit_arg);
+    }
+
     if(args_info.order_given)
     {
         myOrderFile = args_info.order_arg;

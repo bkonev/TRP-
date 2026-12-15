@@ -1,0 +1,171 @@
+/**************************************************************/
+/* ********************************************************** */
+/* *                                                        * */
+/* *  Profiling counters for the temporal proof search      * */
+/* *                                                        * */
+/* *  Printed with --profile. They show where the run time   * */
+/* *  goes: the initial step saturation, loop search and    * */
+/* *  the step saturation after each loop, together with    * */
+/* *  the number and size of loop searches.                 * */
+/* *                                                        * */
+/* ********************************************************** */
+/**************************************************************/
+#ifndef __PROFILE_H__
+#define __PROFILE_H__
+
+#include <chrono>
+#include <iomanip>
+#include <iostream>
+
+namespace Profiling
+{
+    enum Phase
+    {
+        noPhase = 0,
+        initialSaturation,  // step saturation before any loop search
+        loopSearch,         // LoopList construction and search
+        loopSaturation,     // step saturation after a temporal resolution step
+        numberOfPhases
+    };
+
+    struct Counters
+    {
+        typedef std::chrono::steady_clock Clock;
+
+        double seconds[numberOfPhases];
+        Phase phase;
+        Clock::time_point phaseStart;
+
+        unsigned long rounds;               // rounds of the main loop
+        unsigned long loopSearches;
+        unsigned long successfulLoopSearches;
+        unsigned long loopIterations;       // BFS iterations, all searches
+        unsigned long maxLoopIterations;    // BFS iterations, worst search
+        unsigned long currentLoopIterations;
+        unsigned long loopClauses;          // clauses in the found loops
+        unsigned long maxLoopClauses;
+        unsigned long loopSearchResolvents; // resolvents generated in loop search
+        unsigned long timeLimit;            // seconds, 0 = none
+        bool printProfile;                  // --profile
+        bool printStatistics;               // not --quiet
+
+        Counters()
+        : phase(noPhase), rounds(0), loopSearches(0),
+          successfulLoopSearches(0), loopIterations(0), maxLoopIterations(0),
+          currentLoopIterations(0), loopClauses(0), maxLoopClauses(0),
+          loopSearchResolvents(0), timeLimit(0), printProfile(false),
+          printStatistics(true)
+        {
+            for (int i = 0; i < numberOfPhases; ++i)
+            {
+                seconds[i] = 0;
+            }
+        }
+    };
+
+    inline Counters&
+    counters()
+    {
+        static Counters c;
+        return c;
+    }
+
+    inline void
+    endPhase()
+    {
+        Counters& c = counters();
+        if (c.phase != noPhase)
+        {
+            c.seconds[c.phase] += std::chrono::duration<double>(
+                    Counters::Clock::now() - c.phaseStart).count();
+            c.phase = noPhase;
+        }
+    }
+
+    inline void
+    startPhase(Phase phase)
+    {
+        endPhase();
+        Counters& c = counters();
+        c.phase = phase;
+        c.phaseStart = Counters::Clock::now();
+    }
+
+    // Seconds spent in a phase so far, including a phase in progress
+    inline double
+    secondsIn(Phase phase)
+    {
+        const Counters& c = counters();
+        double s = c.seconds[phase];
+        if (c.phase == phase)
+        {
+            s += std::chrono::duration<double>(
+                    Counters::Clock::now() - c.phaseStart).count();
+        }
+        return s;
+    }
+
+    inline void
+    startLoopSearch()
+    {
+        startPhase(loopSearch);
+        Counters& c = counters();
+        ++c.loopSearches;
+        c.currentLoopIterations = 0;
+    }
+
+    // called once per BFS iteration of a loop search
+    inline void
+    loopIteration()
+    {
+        Counters& c = counters();
+        ++c.loopIterations;
+        ++c.currentLoopIterations;
+        if (c.currentLoopIterations > c.maxLoopIterations)
+        {
+            c.maxLoopIterations = c.currentLoopIterations;
+        }
+    }
+
+    inline void
+    endLoopSearch(bool found, unsigned long loopSize,
+            unsigned long resolvents)
+    {
+        endPhase();
+        Counters& c = counters();
+        c.loopSearchResolvents += resolvents;
+        if (found)
+        {
+            ++c.successfulLoopSearches;
+            c.loopClauses += loopSize;
+            if (loopSize > c.maxLoopClauses)
+            {
+                c.maxLoopClauses = loopSize;
+            }
+        }
+    }
+
+    // One "Profile: <key> <value>" line per counter. totalResolvents is
+    // the number of resolvents of the whole run.
+    inline void
+    print(std::ostream& os, unsigned long totalResolvents)
+    {
+        const Counters& c = counters();
+        os << std::fixed << std::setprecision(3);
+        os << "Profile: initial-saturation-seconds " << secondsIn(initialSaturation) << std::endl;
+        os << "Profile: loop-search-seconds " << secondsIn(loopSearch) << std::endl;
+        os << "Profile: loop-saturation-seconds " << secondsIn(loopSaturation) << std::endl;
+        os << "Profile: rounds " << c.rounds << std::endl;
+        os << "Profile: loop-searches " << c.loopSearches << std::endl;
+        os << "Profile: successful-loop-searches " << c.successfulLoopSearches << std::endl;
+        os << "Profile: loop-iterations " << c.loopIterations << std::endl;
+        os << "Profile: max-loop-iterations " << c.maxLoopIterations << std::endl;
+        os << "Profile: loop-clauses " << c.loopClauses << std::endl;
+        os << "Profile: max-loop-clauses " << c.maxLoopClauses << std::endl;
+        os << "Profile: loop-search-resolvents " << c.loopSearchResolvents << std::endl;
+        os << "Profile: total-resolvents " << totalResolvents << std::endl;
+        os << "Profile: in-phase " << c.phase << std::endl;
+    }
+} // namespace Profiling
+
+#endif // __PROFILE_H__

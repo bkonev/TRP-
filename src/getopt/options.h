@@ -91,6 +91,13 @@ public:
     bool
     isUseFSR() const { return myUseFSR; }
 
+    bool
+    isProfile() const { return myProfile; }
+
+    // seconds; 0 means no limit
+    unsigned int
+    getTimeLimit() const { return myTimeLimit; }
+
 private:
     void
     reportFailure(std::string s = "");
@@ -118,5 +125,11 @@ private:
 
     bool
     myUseFSR;
+
+    bool
+    myProfile;
+
+    unsigned int
+    myTimeLimit;
 };
 #endif //  __OPTIONS_H__

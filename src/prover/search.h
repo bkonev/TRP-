@@ -34,6 +34,7 @@
 #include "temporal_resolution/classicalrule.h"
 //#include "temporal_resolution/DFKrule.h"
 #include "temporalstat.h"
+#include "profile.h"
 #include "getopt/options.h"
 #include "modules.h"
 #include "interrupthandler.h"
@@ -77,7 +78,24 @@ namespace TemporalProver
             os << this->getStatistics();
         }
 
+        // prints the profiling counters (--profile)
+        void
+        outputProfile(std::ostream& os) const
+        {
+            Profiling::print(os, resolventsSoFar());
+        }
+
     private:
+        unsigned long
+        resolventsSoFar() const
+        {
+#ifdef COLLECT_STAT
+            return myClauseSet.getInternalStatistics().getNumberOfResolvents();
+#else
+            return 0;
+#endif
+        }
+
         // private data structures: 
         // statistics
         TemporalStatistics myStatistics;
@@ -98,9 +116,11 @@ namespace TemporalProver
     {
         // first, trying to solve by pure step resolution
         ClauseSet::setMode(ClauseSet::normal);
+        Profiling::startPhase(Profiling::initialSaturation);
         std::pair<bool, bool> result = myClauseSet.saturate(options); // saturate 
                                                                // with step
                                                                // rules
+        Profiling::endPhase();
         if (result.first)
             return true; // done
                                 TRACE(tempresModule, {
@@ -119,7 +139,9 @@ namespace TemporalProver
 								std::cerr << std::endl;
                                 });
         // again, saturate with step rules
+        Profiling::startPhase(Profiling::initialSaturation);
         result = myClauseSet.saturate(options); 
+        Profiling::endPhase();
         if (result.first)
                 return true; // should not work, but who knows..
                                 TRACE(tempresModule, {
@@ -132,6 +154,7 @@ namespace TemporalProver
         while(true)
         {
             SignalHandling::processPending();
+            ++Profiling::counters().rounds;
             bool somethingNew = false;
             // The pretest's "Satisfiable" shortcut is unsound: on
             // doc/pdr/counterexamples/pretest_unsound.in it would answer
@@ -197,8 +220,13 @@ namespace TemporalProver
                 // if any of the literals in the list are not maximal,
                 // we do not need to consider this eventuality fule
                 // trying to find a loop in i->getEventuality()
+                const unsigned long resolventsBefore = resolventsSoFar();
+                Profiling::startLoopSearch();
                 LoopList loopList(myClauseSet, i->getEventuality(), options);
                 bool loopExists = loopList.search();
+                Profiling::endLoopSearch(loopExists,
+                        loopExists ? loopList.end() - loopList.begin() : 0,
+                        resolventsSoFar() - resolventsBefore);
 #ifdef COLLECT_STAT
                 myStatistics.addToLoopSearches(1);
                 if(loopExists)
@@ -237,7 +265,9 @@ TRACE(tempresModule, {
 });
                     ClauseSet::setMode(ClauseSet::normal);
                     // checking whether it gives a proof or is really new..
+                    Profiling::startPhase(Profiling::loopSaturation);
                     result = myClauseSet.saturate(options); // saturate with step rules
+                    Profiling::endPhase();
 TRACE(tempresModule, {
 								std::cerr << "after saturation by step rules" << std::endl;
 								myClauseSet.dump(std::cerr);

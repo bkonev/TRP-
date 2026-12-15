@@ -28,6 +28,7 @@
 #ifndef __LOOPSEARCH_H__
 #define __LOOPSEARCH_H__
 
+#include "prover/profile.h"
 #include <vector>
 #include <utility>
 #include <iostream>
@@ -172,6 +173,7 @@ namespace TemporalProver
         while(true)
         {
             SignalHandling::processPending();
+            Profiling::loopIteration();
                         TRACE(loopsearchModule, {
                                     std::cerr << "Next LoopSearch iteration" << std::endl;
                                 });

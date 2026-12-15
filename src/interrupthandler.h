@@ -32,6 +32,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <unistd.h>
+#include "prover/profile.h"
 
 namespace SignalHandling
 {
@@ -127,10 +128,13 @@ HandleSIGINT<Timer, Prover>::handler(int signal)
         _exit(130);
     }
     SignalHandling::pendingSignal() = signal;
-    const char msg[] = "Signal received. Processing will continue; "
-        "interrupt again to stop at once.\n";
-    ssize_t ignored = write(STDERR_FILENO, msg, sizeof(msg) - 1);
-    (void)ignored;
+    if (signal == SIGINT)
+    {
+        const char msg[] = "Signal received. Processing will continue; "
+            "interrupt again to stop at once.\n";
+        ssize_t ignored = write(STDERR_FILENO, msg, sizeof(msg) - 1);
+        (void)ignored;
+    }
 }
 
 template<typename Timer, typename Prover>
@@ -140,6 +144,26 @@ HandleSIGINT<Timer, Prover>::processSignal(int signal)
     if (!ourPTimer || !ourPProver)
     {
         return;
+    }
+    // --time-limit: report and stop (exit code 3)
+    if (signal == SIGALRM && Profiling::counters().timeLimit)
+    {
+        ourPTimer->stop();
+        std::cout << "Time limit reached" << std::endl;
+        if (Profiling::counters().printStatistics)
+        {
+            std::cout << "Elapsed time " << std::fixed <<
+                std::setprecision(3) << ourPTimer->elapsedSeconds() << "s" << std::endl;
+#ifdef COLLECT_STAT
+            ourPProver->outputStatistics(std::cout);
+#endif
+        }
+        if (Profiling::counters().printProfile)
+        {
+            ourPProver->outputProfile(std::cout);
+        }
+        std::cout.flush();
+        std::exit(3);
     }
     ourPTimer->stop();
     std::cout << "Elaplsed time so far: " << std::fixed <<

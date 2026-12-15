@@ -27,6 +27,7 @@
 /**************************************************************/
 #include <iostream>
 #include <iomanip>
+#include <unistd.h>
 #include "adaptor/stl_tim_adaptor.h"
 #include "trim/trim.h"
 #include "misc/timer.h"  
@@ -126,9 +127,19 @@ int main(int argc, char **argv)
         // allows to see prover statistics on the fly
         HandleSIGINT<Timer, Prover> handleSIGINT(&timer, &prover);
         
+        // profiling and the time limit (see interrupthandler.h)
+        Profiling::counters().printProfile = cmdOptions.isProfile();
+        Profiling::counters().printStatistics = !cmdOptions.isQuiet();
+        Profiling::counters().timeLimit = cmdOptions.getTimeLimit();
+
         // call the prover
         timer.start();
+        if (cmdOptions.getTimeLimit())
+        {
+            alarm(cmdOptions.getTimeLimit());
+        }
         bool result = prover.search(cmdOptions);
+        alarm(0);
         timer.stop();
     
         std::cout << (result?"Unsatisfiable":"Satisfiable") << std::endl;     
@@ -139,6 +150,10 @@ int main(int argc, char **argv)
 #ifdef COLLECT_STAT
             prover.outputStatistics(std::cout);
 #endif // COLLECT_STAT
+        }
+        if(cmdOptions.isProfile())
+        {
+            prover.outputProfile(std::cout);
         }
         // dumping ClauseSet (if needed)
         if(cmdOptions.isShowResult())

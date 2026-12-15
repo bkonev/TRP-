@@ -1,4 +1,9 @@
 %{
+/* The literal lists are right-recursive, so a clause with n literals needs
+   a parser stack of about 2n entries. Bison's default limit (10000) is too
+   small for large inputs such as phltl_100_99 from the Schuppan-Darmawan
+   benchmarks; the stack grows on demand up to this limit. */
+#define YYMAXDEPTH 10000000
 #include "builder/generic_builder.h"
 #include "misc/scalar.h"
 #include "misc/exception.h"

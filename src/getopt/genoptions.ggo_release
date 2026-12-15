@@ -8,3 +8,5 @@ option "select-by" s "Controls the way how the next eventuality\n               
 option "pretest"       p "Use pre-test for the sometime resolution\n                                    rule" flag off
 option "FSR"       - "Use simplifications by Forward\n                                    Subsumption Resolution" flag off
 option "order"         o  "Name of the file with literal ordering" string no
+option "profile"       - "Prints where the run time is spent: step\n                                    saturation, loop search, loop sizes" flag off
+option "time-limit"    - "Stops after this many seconds, printing the\n                                    statistics (and profile, if requested)" int no
