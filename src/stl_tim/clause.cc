@@ -30,7 +30,7 @@
 namespace PropositionalProver
 {
     clauseid_t Clause::id_unused = Clause::init_unused;
-    Clause::ClausePool Clause::ourPool;
+    Clause::ClausePool Clause::ourPool(sizeof(Clause));
     Clause::SelectionMode Clause::ourSelectionMode = Clause::selectNone;
     unsigned long Clause::ourSelectionSeed = 0;
     std::set<std::string> Clause::ourModelTrue;
