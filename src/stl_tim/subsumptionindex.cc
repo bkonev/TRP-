@@ -173,49 +173,30 @@ namespace PropositionalProver
         }
     }
 
-    unsigned int
-    SubsumptionIndex::forwardSubsumes(const PClause& pclause) const
+    // Returns true if looking up each of the remaining literals among
+    // `children` sorted children is cheaper than scanning the children.
+    static inline bool
+    lookupIsCheaper(size_t literals, size_t children)
     {
-                       TRACE(forwardsubsumptionModule, {
-                       std::cerr << "Forward subsumption\n Index:" ;
-                       this->dump(std::cerr);
-                       std::cerr << std::endl;
-                       std::cerr << "PClause:" ;
-                       pclause->dump(std::cerr);
-                       std::cerr << std::endl;
-                       });
-        Clause::const_iterator pcbegin = pclause->begin();
-        Clause::const_iterator pcend = pclause->end();
-
-        if(pclause->getLeadingLiteral().getAttribute() != step_next_attr)
-        {
-            return forwardSubsumes(pcbegin, pcend, myRoot, pclause);
-        }
-        else
-        {
-            Clause::const_iterator i = nextEnd(pclause);
-            int tmpRes = forwardSubsumes(pcbegin, i, myRoot, pclause);
-            if(tmpRes)
-            {
-                return tmpRes;
-            }
-            else
-            return (forwardSubsumes(i, pclause->end(), myRoot, pclause));
-        }
+        size_t lookupCost = 1;
+        for (size_t n = children; n; n >>= 1)
+            ++lookupCost;
+        return literals * lookupCost < children;
     }
 
+    template<typename Test>
     unsigned int
-    SubsumptionIndex::forwardSubsumes(Clause::const_iterator startPosition,
-            const Clause::const_iterator endPosition, 
-            const PNode root, const PClause& pclause) const
+    SubsumptionIndex::forwardWalk(Clause::const_iterator startPosition,
+            const Clause::const_iterator endPosition,
+            const PNode root, const Test& test)
     {
         // termination conditions:
         if(root == 0)
             return 0;
 
-        if(root->data.size()) 
+        if(root->data.size())
         {
-            int tmpResult = forwardTestData(root->data.begin(), root->data.end(), pclause);
+            const unsigned int tmpResult = test(root->data);
             if(tmpResult)
             {
                 return tmpResult;
@@ -224,21 +205,27 @@ namespace PropositionalProver
         if(startPosition == endPosition)
             return 0;
 
-        /*
-        // simplified subsumption procedure: will subsume MUCH less
-        // clauses. Wanna see, how it works...
-        // Works badly.
+        // Both ways below visit the same children in the same order: from
+        // the greatest literal of the clause to the least one.
+        if(lookupIsCheaper(endPosition - startPosition, root->next.size()))
+        {
+            for( ; startPosition != endPosition; ++startPosition)
+            {
+                const Node::Next::const_iterator child =
+                    root->next.find(*startPosition);
+                if(child != root->next.end())
+                {
+                    const unsigned int tmpResult = forwardWalk(
+                            startPosition+1, endPosition, child->second, test);
+                    if(tmpResult)
+                    {
+                        return tmpResult;
+                    }
+                }
+            }
+            return 0;
+        }
 
-        Node::Next::const_iterator ii = root->next.find(*startPosition);
-        if(ii == root->next.end())
-            return false;
-        else
-            return forwardSubsumes(startPosition+1, endPosition,
-                            ii->second, pclause);
-
-         */
-
-        // Full subsumption procedure
         // Use reverse iterator in order to check all nodes that
         // are less than *startPosition
         //
@@ -263,23 +250,51 @@ namespace PropositionalProver
             if((ri->first.getProposition() == startPosition->getProposition())
                     && (ri->first.getSign() == startPosition->getSign()))
             {
-                        TRACE(forwardsubsumptionModule, {
-                        ri->first.dump(std::cerr);
-                        });
-                int tmpResult = forwardSubsumes(startPosition+1, endPosition, ri->second, pclause);
+                const unsigned int tmpResult = forwardWalk(
+                        startPosition+1, endPosition, ri->second, test);
                 if(tmpResult)
                 {
-                        TRACE(forwardsubsumptionModule, {
-                        std::cerr << std::endl;
-                        });
                     return tmpResult;
                 }
             }
-                        TRACE(forwardsubsumptionModule, {
-                        std::cerr << std::endl;
-                        });
         }
         return 0;
+    }
+
+    unsigned int
+    SubsumptionIndex::forwardSubsumes(const PClause& pclause) const
+    {
+                       TRACE(forwardsubsumptionModule, {
+                       std::cerr << "Forward subsumption\n Index:" ;
+                       this->dump(std::cerr);
+                       std::cerr << std::endl;
+                       std::cerr << "PClause:" ;
+                       pclause->dump(std::cerr);
+                       std::cerr << std::endl;
+                       });
+        Clause::const_iterator pcbegin = pclause->begin();
+        Clause::const_iterator pcend = pclause->end();
+
+        const auto test = [this, &pclause](const std::list<PClause>& data)
+        {
+            return forwardTestData(data.begin(), data.end(), pclause);
+        };
+
+        if(pclause->getLeadingLiteral().getAttribute() != step_next_attr)
+        {
+            return forwardWalk(pcbegin, pcend, myRoot, test);
+        }
+        else
+        {
+            Clause::const_iterator i = nextEnd(pclause);
+            const unsigned int tmpRes = forwardWalk(pcbegin, i, myRoot, test);
+            if(tmpRes)
+            {
+                return tmpRes;
+            }
+            else
+            return (forwardWalk(i, pcend, myRoot, test));
+        }
     }
 
     std::pair<SubsumptionIndex::BackwardSubsumptionList::iterator,

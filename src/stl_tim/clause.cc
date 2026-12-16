@@ -30,5 +30,5 @@
 namespace PropositionalProver
 {
     clauseid_t Clause::id_unused = Clause::init_unused;
-    Clause::ClausePool Clause::ourPool;
+    Clause::ClausePool Clause::ourPool(sizeof(Clause));
 } //namespace PropositionalProver

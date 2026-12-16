@@ -91,10 +91,14 @@ namespace PropositionalProver
         remove(Clause::const_iterator startPosition, 
                 const Clause::const_iterator endPosition, const PNode root, 
                 const PClause& pclause);
-        unsigned int
-        forwardSubsumes(Clause::const_iterator startPosition, 
-                const Clause::const_iterator endPosition, const PNode root,
-                const PClause& pclause) const;
+        // visits the nodes whose path is a subset of the literals between
+        // startPosition and endPosition, until test(node data) returns a
+        // clause number
+        template<typename Test>
+            static unsigned int
+            forwardWalk(Clause::const_iterator startPosition,
+                    const Clause::const_iterator endPosition,
+                    const PNode root, const Test& test);
 
         void
         backwardSubsumes(Clause::const_iterator startPosition, 

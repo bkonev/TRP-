@@ -34,7 +34,7 @@
 #include "literallist.h"
 #include "symbol.h"
 #include "config.h"
-#include <boost/pool/object_pool.hpp>
+#include <boost/pool/pool.hpp>
 #include "misc/assert.h"
 
 
@@ -57,7 +57,9 @@ namespace PropositionalProver
             return id_unused++;
         }
 
-        typedef boost::object_pool<Clause> ClausePool;
+        // Not boost::object_pool: its free() keeps the list of free chunks
+        // sorted, so every deletion takes time linear in their number.
+        typedef boost::pool<> ClausePool;
         static ClausePool ourPool;
     public:
         typedef ClauseBase::iterator iterator;
@@ -156,9 +158,7 @@ namespace PropositionalProver
         void
         operator delete(void* p, size_t)
         {
-            // boost requires the argument of free to be of the
-            // type Node*, not void*
-            return ourPool.free(static_cast<Clause *>(p));
+            ourPool.free(p);
         }
 
     };
