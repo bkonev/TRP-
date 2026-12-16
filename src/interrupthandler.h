@@ -56,8 +56,13 @@ namespace SignalHandling
 
     inline int takeSignal()
     {
+        // Clear the flag only if it was set: a signal that arrives between
+        // reading 0 and an unconditional reset would be lost.
         sig_atomic_t s = pendingSignal();
-        pendingSignal() = 0;
+        if (s != 0)
+        {
+            pendingSignal() = 0;
+        }
         return static_cast<int>(s);
     }
 
