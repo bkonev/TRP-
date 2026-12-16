@@ -71,6 +71,15 @@ namespace PropositionalProver
         unsigned int 
         forwardSubsumes(const PClause& pclause) const;
 
+        // Return the number of an indexed universal clause (or of a step
+        // clause with an empty step_next part) that subsumes the step_now
+        // or the step_next part of the step clause pclause, or 0. In the
+        // first case, pclause has an impossible left-hand side.
+        unsigned int
+        universalSubsumesStepNow(const PClause& pclause) const;
+        unsigned int
+        universalSubsumesStepNext(const PClause& pclause) const;
+
         // finds clauses subsumed by pclause, DELETES them from the 
         // index, creates internal list containing them and 
         // returns the sequence of removed clauses.
@@ -91,6 +100,10 @@ namespace PropositionalProver
         remove(Clause::const_iterator startPosition, 
                 const Clause::const_iterator endPosition, const PNode root, 
                 const PClause& pclause);
+        unsigned int
+        universalSubsumes(Clause::const_iterator startPosition,
+                const Clause::const_iterator endPosition) const;
+
         // visits the nodes whose path is a subset of the literals between
         // startPosition and endPosition, until test(node data) returns a
         // clause number

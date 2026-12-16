@@ -297,6 +297,48 @@ namespace PropositionalProver
         }
     }
 
+    unsigned int
+    SubsumptionIndex::universalSubsumesStepNow(const PClause& pclause) const
+    {
+        return universalSubsumes(nextEnd(pclause), pclause->end());
+    }
+
+    unsigned int
+    SubsumptionIndex::universalSubsumesStepNext(const PClause& pclause) const
+    {
+        return universalSubsumes(pclause->begin(), nextEnd(pclause));
+    }
+
+    unsigned int
+    SubsumptionIndex::universalSubsumes(Clause::const_iterator startPosition,
+            const Clause::const_iterator endPosition) const
+    {
+        if(startPosition == endPosition)
+            return 0; // this part is empty
+
+        // All literals of a universal or step_now clause are on its path,
+        // so reaching its node is enough. A step_next clause is indexed by
+        // one of its parts only and does not count here.
+        // Types are compared directly: equality of attributes depends on
+        // the operation mode.
+        const auto test = [](const std::list<PClause>& data) -> unsigned int
+        {
+            for (std::list<PClause>::const_iterator c = data.begin();
+                    c != data.end(); ++c)
+            {
+                const Attribute::AttributeType type =
+                    (*c)->getLeadingLiteral().getAttribute().getType();
+                if((type == Attribute::universal) ||
+                        (type == Attribute::step_now))
+                {
+                    return (*c)->getId();
+                }
+            }
+            return 0;
+        };
+        return forwardWalk(startPosition, endPosition, myRoot, test);
+    }
+
     std::pair<SubsumptionIndex::BackwardSubsumptionList::iterator,
               SubsumptionIndex::BackwardSubsumptionList::iterator>
     SubsumptionIndex::backwardSubsumes(const PClause& pclause) 

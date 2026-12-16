@@ -49,6 +49,10 @@ namespace PropositionalProver
     private:
         static Statistics ourStatistics;
 
+        // In loop search: the active clauses of the main clause set (see
+        // setCurrentState), otherwise 0.
+        const Active* myCurrentState = 0;
+
         // Progress and the archive of deleted clauses (fix F2 of
         // doc/pdr/TRP_PDR_hybrid_proofs.tex).
         //
@@ -93,6 +97,15 @@ namespace PropositionalProver
         make_clause(const LiteralList& ll, const std::string& str)
         {
             return PClause(new Clause(ll, str));
+        }
+        // Makes saturate() delete step clauses P => next D such that a
+        // universal clause of clauseSet contradicts P. clauseSet is not
+        // copied: it must not change or be destroyed while this clause
+        // set, or a copy of it, is being saturated.
+        void
+        setCurrentState(const ClauseSet& clauseSet)
+        {
+            myCurrentState = &clauseSet.get_first();
         }
         // saturate the set of clauses..
         std::pair<bool, bool>

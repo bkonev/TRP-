@@ -66,12 +66,6 @@ namespace PropositionalProver
         void
         push_back(const PClause& pclause);
 
-        // Adds a clause that is only used to delete other clauses by
-        // subsumption: it never takes part in inferences and iterators
-        // do not visit it.
-        void
-        addSubsumer(const PClause& pclause);
-
         /*void
         remove(const PClause& pclause);*/
 
@@ -86,6 +80,24 @@ namespace PropositionalProver
         // clause or 0
         unsigned int
         forwardSubsumption(const PClause& clause) const;
+
+        // Returns the number of a universal clause from Active that
+        // contradicts the left-hand side of the given step clause or 0
+        unsigned int
+        contradictsLeftHandSide(const PClause& clause) const
+        {
+            return mySubsumptionIndex.universalSubsumesStepNow(clause);
+        }
+
+        // Returns the number of a universal clause from Active that
+        // subsumes the given step clause by one of its parts or 0
+        unsigned int
+        universalSubsumes(const PClause& clause) const
+        {
+            const unsigned int result = contradictsLeftHandSide(clause);
+            return result ? result
+                : mySubsumptionIndex.universalSubsumesStepNext(clause);
+        }
 
         std::pair< IndexCarier::const_iterator, 
                    IndexCarier::const_iterator >

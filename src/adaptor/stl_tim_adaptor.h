@@ -500,20 +500,9 @@ namespace Adaptors
         // is redundant for the same reason, and a conclusion
         // P => next false already follows from C: it adds nothing to the
         // loop. Below, C is rewritten into true => next C, which cannot
-        // delete such clauses, so C is also kept as a subsumer. It must
-        // not be an ordinary clause of the set: it would be taken for
-        // the conclusion (not C) => next false.
-        for(const_internal_rep_iterator i = adaptor.begin();
-                i != iend; ++i)
-        {
-            if(isUniversal(*i))
-            {
-                LiteralList literalList((*i)->begin(), (*i)->end());
-                get_first().addSubsumer(
-                    make_sclause(literalList, emptyLiteralList,
-                        std::string("loop U") + itos((*i)->getId())).getInternalRep());
-            }
-        }
+        // delete such clauses, so they are tested against the universal
+        // clauses of the main clause set, which loop search never changes.
+        this->setCurrentState(adaptor);
 
         for(const_internal_rep_iterator i = adaptor.begin();
                 i != iend; ++i)
@@ -533,7 +522,7 @@ namespace Adaptors
 //std::cerr << std::endl;
                 this->toFirst(tmpSClause.getInternalRep());
             }
-            if(isStep(*i) && !get_first().forwardSubsumption(*i))
+            if(isStep(*i) && !adaptor.get_first().universalSubsumes(*i))
             {
                 this->toFirst(*i);
             }

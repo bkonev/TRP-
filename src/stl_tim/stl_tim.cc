@@ -290,6 +290,22 @@ namespace PropositionalProver
                                         tmpResult << std::endl;
                                     });
                         }
+                        else if (myCurrentState)
+                        {
+                            // Loop search. The main clause set is fixed
+                            // and resolution only adds literals to
+                            // left-hand sides, so testing each new clause
+                            // once is enough.
+                            tmpResult =
+                                myCurrentState->contradictsLeftHandSide(*p);
+                            if(tmpResult)
+                            {
+#ifdef COLLECT_STAT
+                                ourStatistics.addForwardSubsumptions(1);
+#endif //COLLECT_STAT
+                                redundand = true;
+                            }
+                        }
                     }
                 }
 
