@@ -35,38 +35,39 @@ namespace PropositionalProver
         index[__x->getEligibleLiteral()].push_back(__x);
     }
 
-    void
+    ResolutionIndex::size_type
     ResolutionIndex::remove(const PClause& __x)
     {
-/*std::cerr << "removing ";
-__x->dump(std::cerr);
-std::cerr << std::endl << "from ";
-this->dump(std::cerr);
-std::cerr << std::endl;*/
         index_t::iterator pos = 
             index.find((__x)->getEligibleLiteral());
         if (pos == index.end())
         {
-            return;
-            // deactivated
-            /*throw (IndexInconsistent((__x)->getLeadingLiteral()));*/
+            return noPosition;
         }
-        //bool erased = false;
-        //seeking for an occurrence into index...
-        for (IndexCarier::iterator p = (pos->second).begin(); p != (pos->second).end(); ++p )
-            if (*p == __x)
-            {
-                (pos->second).erase(p);
-         //       erased = true;
-                break;
-            }
-        /*if (!erased)
-            throw (IndexInconsistent((__x)->getLeadingLiteral())); 
-        else*/
+        IndexCarier& list = pos->second;
+        // seeking from the end: recently added clauses are removed most
+        // often (see Active::rollback)
+        for (size_type i = list.size(); i-- > 0; )
         {
-            if ((pos->second).size() == 0)
-                index.erase(pos);
+            if (list[i] == __x)
+            {
+                list.erase(list.begin() + i);
+                if (list.empty())
+                {
+                    index.erase(pos);
+                }
+                return i;
+            }
         }
+        return noPosition;
+    }
+
+    void
+    ResolutionIndex::restore(const PClause& __x, size_type position)
+    {
+        IndexCarier& list = index[__x->getEligibleLiteral()];
+        Assert(position <= list.size(), "ResolutionIndex: wrong position");
+        list.insert(list.begin() + position, __x);
     }
 
     std::pair< IndexCarier::const_iterator, 

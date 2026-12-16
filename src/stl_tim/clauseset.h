@@ -69,6 +69,20 @@ namespace PropositionalProver
         /*void
         remove(const PClause& pclause);*/
 
+        // Changes whenever a clause is added or removed
+        unsigned long
+        getVersion() const { return myVersion; }
+
+        // Between startRecording() and rollback() all changes are
+        // recorded. rollback() undoes them and stops recording. It also
+        // restores the order of the clauses, so the next saturation makes
+        // the same inferences as on a fresh copy.
+        void
+        startRecording();
+
+        void
+        rollback();
+
         // Returns true if some clauses from Active were subsumed
         // ought to clause. If removed is given, the deleted clauses
         // are appended to it.
@@ -115,6 +129,31 @@ namespace PropositionalProver
         // data fields
         ResolutionIndex myResolutionIndex;
         SubsumptionIndex mySubsumptionIndex;
+
+        struct Change
+        {
+            PClause clause;
+            bool added; // otherwise removed
+            ResolutionIndex::size_type position; // of a removed clause
+        };
+        unsigned long myVersion = 0;
+        bool myRecording = false;
+        std::vector<Change> myChanges;
+#ifdef DEBUG
+        // the clauses when recording started, to check rollback()
+        std::vector<PClause> myRecordedClauses;
+
+        std::vector<PClause>
+        listClauses() const
+        {
+            std::vector<PClause> result;
+            for (const_iterator i = begin(); i != end(); ++i)
+            {
+                result.push_back(*i);
+            }
+            return result;
+        }
+#endif // DEBUG
     }; //class Active
 
     // this is not really effective, but for now, let it be
@@ -166,6 +205,13 @@ namespace PropositionalProver
     
         PClause
         select();
+
+        void
+        clear()
+        {
+            PassiveBase::clear();
+            mySubsumptionIndex.clear();
+        }
 
 /*        std::pair< const_iterator, 
                    const_iterator >

@@ -35,6 +35,7 @@
 #include "modules.h"
 #include "misc/exception.h"
 #include "misc/tracer.h"
+#include "misc/assert.h"
 #include "keycomparator.h"
 #include "pclause.h"
 
@@ -183,8 +184,16 @@ namespace PropositionalProver
         void
         insert(const PClause& __x);
 
-        void 
+        // Returns the position of the removed clause in the list of its
+        // literal, or noPosition if the clause is not in the index.
+        size_type
         remove(const PClause& __x);
+
+        static const size_type noPosition = static_cast<size_type>(-1);
+
+        // Puts a removed clause back to the position returned by remove().
+        void
+        restore(const PClause& __x, size_type position);
 
         std::pair< IndexCarier::const_iterator, 
                    IndexCarier::const_iterator >

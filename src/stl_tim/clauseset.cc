@@ -34,6 +34,48 @@ namespace PropositionalProver
     {
         myResolutionIndex.insert(pclause);
         mySubsumptionIndex.insert(pclause); 
+        ++myVersion;
+        if (myRecording)
+        {
+            myChanges.push_back(Change{pclause, true, 0});
+        }
+    }
+
+    void
+    Active::startRecording()
+    {
+        Assert(!myRecording, "Active: already recording");
+        myRecording = true;
+#ifdef DEBUG
+        myRecordedClauses = listClauses();
+#endif // DEBUG
+    }
+
+    void
+    Active::rollback()
+    {
+        Assert(myRecording, "Active: nothing was recorded");
+        while (!myChanges.empty())
+        {
+            const Change& change = myChanges.back();
+            if (change.added)
+            {
+                mySubsumptionIndex.remove(change.clause);
+                myResolutionIndex.remove(change.clause);
+            }
+            else
+            {
+                mySubsumptionIndex.insert(change.clause);
+                myResolutionIndex.restore(change.clause, change.position);
+            }
+            myChanges.pop_back();
+        }
+        myRecording = false;
+        ++myVersion;
+#ifdef DEBUG
+        Assert(listClauses() == myRecordedClauses,
+                "Active: rollback did not restore the clauses");
+#endif // DEBUG
     }
 
     /*
@@ -66,7 +108,15 @@ namespace PropositionalProver
                                 (*ii)->dump(std::cerr);
                                 std::cerr << "." << std::endl;
                             });
-                myResolutionIndex.remove(*ii);
+                const ResolutionIndex::size_type position =
+                    myResolutionIndex.remove(*ii);
+                Assert(position != ResolutionIndex::noPosition,
+                        "Active: the indexes differ");
+                ++myVersion;
+                if (myRecording)
+                {
+                    myChanges.push_back(Change{*ii, false, position});
+                }
                 if (removed)
                 {
                     removed->push_back(*ii);

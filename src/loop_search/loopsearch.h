@@ -66,8 +66,10 @@ namespace TemporalProver
         //typedef std::map<Literal, _Base> Loops;
         // End of note
 
-        // constructor: gets needed clauses from clauseSet into internal data
-        LoopList(const ClauseSet&, const Literal&, const TRPPPOptions& );
+        // The first argument holds the clauses needed for loop search (see
+        // ClauseSet::getForLoop). It is changed during the search and
+        // restored afterwards.
+        LoopList(ClauseSet&, const Literal&, const TRPPPOptions& );
 
         // returns true, if a loop was found
         bool 
@@ -120,7 +122,7 @@ namespace TemporalProver
         }
     private:
         // internal data structures
-        ClauseSet myClauseSet;
+        ClauseSet& myClauseSet;
         Literal myLiteral;
         bool myLoopFound;
         TRPPPOptions myOptions;
@@ -148,13 +150,11 @@ namespace TemporalProver
     // IMPLEMENTATION
     template<typename ClauseSet> 
     LoopList<ClauseSet>::LoopList(
-            const ClauseSet& clauseSet, 
+            ClauseSet& clauseSet,
             const Literal& literal, const TRPPPOptions& options)
-    : myLiteral(literal), myLoopFound(false), myOptions(options)
-    {
-        // selecting needed clauses into myClauseSet
-        myClauseSet.getForLoop(clauseSet);
-    }
+    : myClauseSet(clauseSet), myLiteral(literal), myLoopFound(false),
+      myOptions(options)
+    { }
 
     template<typename ClauseSet> 
     inline bool 
@@ -182,8 +182,9 @@ namespace TemporalProver
 //    setTrace(resolutionModule);
 //    setTrace(FSRModule);
 //}
-            // For each iteration, we need a fresh copy of myClauseSet
-            ClauseSet tmpClauseSet = myClauseSet;
+            // Each iteration starts from the same clauses: the changes made
+            // below are undone at its end.
+            myClauseSet.startRecording();
             typename _Base::const_iterator iend = this->internal_end();
 
             // adding myLiteral to each clause from the list clauseList,
@@ -199,11 +200,12 @@ namespace TemporalProver
                 typename ClauseSet::SClause tmpClause =
                     ClauseSet::make_sclause(emptyLiteralList, literalList,
                             std::string("loop S ") + itos(i->getId()));
-                tmpClauseSet.push_back(tmpClause);
+                myClauseSet.push_back(tmpClause);
             }
             // recall: mode is loopSearch
-            if (tmpClauseSet.saturate(myOptions).first)
+            if (myClauseSet.saturate(myOptions).first)
             {
+                myClauseSet.rollback();
                 // empty loop
                 this->clear(); 
                 return true;
@@ -211,7 +213,8 @@ namespace TemporalProver
 
             // extract clauses of the form ...=>next(False), i.e.
             // with empty 'step_next' part
-            _Base newClauseList(tmpClauseSet.next_false_as_universal_begin(), tmpClauseSet.next_false_as_universal_end());
+            _Base newClauseList(myClauseSet.next_false_as_universal_begin(), myClauseSet.next_false_as_universal_end());
+            myClauseSet.rollback();
             // 
                                     TRACE(loopsearchModule, {
                                             std::cerr << "Loop candidate: ";

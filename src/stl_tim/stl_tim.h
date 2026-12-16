@@ -107,6 +107,29 @@ namespace PropositionalProver
         {
             myCurrentState = &clauseSet.get_first();
         }
+        // Changes whenever an active clause is added or removed
+        unsigned long
+        getVersion() const { return get_first().getVersion(); }
+
+        // rollback() undoes all changes made since startRecording(), when
+        // there must be no passive clauses (see Active).
+        void
+        startRecording()
+        {
+            Assert(get_second().empty(), "ClauseSet: passive clauses left");
+            get_first().startRecording();
+        }
+
+        void
+        rollback()
+        {
+            get_first().rollback();
+            get_second().clear(); // not empty after a contradiction
+#ifdef DEBUG
+            myDeletedArchive.clear();
+#endif // DEBUG
+        }
+
         // saturate the set of clauses..
         std::pair<bool, bool>
         saturate(const Flags& f = Flags());

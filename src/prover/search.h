@@ -29,6 +29,7 @@
 #define __SEARCH_H__
 
 #include <iostream>
+#include <memory>
 #include "trim/trim.h"
 #include "temporal_resolution/temporalrule.h"
 #include "temporal_resolution/classicalrule.h"
@@ -101,6 +102,24 @@ namespace TemporalProver
         TemporalStatistics myStatistics;
         // set of clauses
         ClauseSet myClauseSet;
+        // The clauses for loop search, made from version
+        // myLoopSearchVersion of myClauseSet. They are the same for all
+        // eventualities, so they are only made again after a change.
+        std::unique_ptr<ClauseSet> myLoopSearchClauseSet;
+        unsigned long myLoopSearchVersion = 0;
+
+        ClauseSet&
+        getLoopSearchClauseSet()
+        {
+            if (!myLoopSearchClauseSet ||
+                    (myLoopSearchVersion != myClauseSet.getVersion()))
+            {
+                myLoopSearchClauseSet.reset(new ClauseSet());
+                myLoopSearchClauseSet->getForLoop(myClauseSet);
+                myLoopSearchVersion = myClauseSet.getVersion();
+            }
+            return *myLoopSearchClauseSet;
+        }
     };
 
 
@@ -222,7 +241,7 @@ namespace TemporalProver
                 // trying to find a loop in i->getEventuality()
                 const unsigned long resolventsBefore = resolventsSoFar();
                 Profiling::startLoopSearch();
-                LoopList loopList(myClauseSet, i->getEventuality(), options);
+                LoopList loopList(getLoopSearchClauseSet(), i->getEventuality(), options);
                 bool loopExists = loopList.search();
                 Profiling::endLoopSearch(loopExists,
                         loopExists ? loopList.end() - loopList.begin() : 0,
