@@ -9,13 +9,21 @@ the prover's input format with the clausifier in [`Clausifier/`](Clausifier/READ
 
 Required tools:
 - `cmake` (3.16+)
-- `ninja`
-- `bison`
+- `ninja`, or any other build tool CMake supports (e.g. `make`)
+- `bison` (2.3 or later; both the 2.3 shipped with macOS and 3.x work)
 - `flex`
 - `gengetopt`
-- Boost (>= 1.83, headers required; `boost::pool` used). CMake will try config
-  packages first and fall back to the built-in FindBoost module.
-- C/C++ compiler (AppleClang, GCC, or Clang)
+- Boost (>= 1.75, headers required; only `boost::pool` is used). CMake will try
+  config packages first and fall back to the built-in FindBoost module.
+- C/C++ compiler (AppleClang, GCC, or Clang) supporting `-std=c++23` (GCC 11+)
+
+On Rocky Linux / RHEL 9 (`ninja-build` is in the CRB repository and
+`gengetopt` in EPEL):
+```sh
+sudo dnf install gcc-c++ cmake ninja-build bison flex gengetopt boost-devel
+```
+
+To build with `make` instead of Ninja, leave out `-G Ninja` below.
 
 ## Build (CMake + Ninja)
 

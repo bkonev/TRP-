@@ -30,71 +30,62 @@
 #define TIMER_H 
 
 
-// NOTE that this code might be not relly portable (I do not know
-// whether the call of ftime exists on every U*ix-like system.
-// In addition, it was broken on some versions of libc...
-// However, it seems to be a simple and reliable way to get  time 
-// with millisecons. 
-// Probably, one shoud use a combination of time + clock()
+#include <chrono>
 
-#include <sys/timeb.h>
+// A stopwatch measuring wall-clock time. The clock is monotonic, so changes
+// of the system time do not affect it.
 class Timer
 {
 public:
-    Timer() 
+    Timer()
     {
-        reset(); 
-    };
+        reset();
+    }
 
     void
     reset()
     {
         stopped = true;
         elapsedSec = 0;
-    };
+    }
 
     void
     start()
     {
-        if (stopped)   
+        if (stopped)
         {
             stopped = false;
-            ftime(&startTime);
-        };
-    };
+            startTime = Clock::now();
+        }
+    }
 
-        void
+    void
     stop()
     {
         if (!stopped)
         {
             stopped = true;
-            struct timeb currTime;
-            ftime(&currTime);
-            elapsedSec += getSecondsDifference(startTime, currTime);
-        };
-    };
-
-    double
-    elapsedSeconds()
-    {
-        if (stopped) return elapsedSec; 
-        struct timeb currTime;
-        ftime(&currTime);
-        return elapsedSec + getSecondsDifference(startTime, currTime);
-    };
-
-private:   
-    double
-    getSecondsDifference(struct timeb& timeFrom, struct timeb& timeTo)
-    {
-        unsigned int dsec = timeTo.time - timeFrom.time;
-        int          dms  = timeTo.millitm - timeFrom.millitm; // can be negative!
-        return (static_cast<double>(dsec)*1000. + dms)/1000.; 
+            elapsedSec += secondsSince(startTime);
+        }
     }
+
+    double
+    elapsedSeconds() const
+    {
+        return stopped ? elapsedSec : elapsedSec + secondsSince(startTime);
+    }
+
 private:
-    bool          stopped;
-    double        elapsedSec; // in seconds 
-    struct timeb  startTime; 
+    typedef std::chrono::steady_clock Clock;
+
+    static double
+    secondsSince(const Clock::time_point& from)
+    {
+        return std::chrono::duration<double>(Clock::now() - from).count();
+    }
+
+    bool              stopped;
+    double            elapsedSec; // in seconds
+    Clock::time_point startTime;
 }; // class Timer
 #endif // __TIMER_H_

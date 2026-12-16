@@ -159,6 +159,10 @@ namespace PropositionalProver
         const_iterator 
         begin() const
         {
+            if (index.empty())
+            {
+                return end();
+            }
             return const_iterator(index.begin(), index.end(),
                     index.begin()->second.begin());
         }
@@ -166,8 +170,11 @@ namespace PropositionalProver
         const_iterator 
         end() const
         {
+            // There is no clause list at the end of the map; iterators at
+            // the end are compared by their map position only.
             index_t::const_iterator tmpIndex = index.end();
-            return const_iterator(tmpIndex, tmpIndex, tmpIndex->second.end());
+            return const_iterator(tmpIndex, tmpIndex,
+                    IndexCarier::const_iterator());
         }
 
         // ha-ha reference to pointer... But copying _these_ pointers costs
