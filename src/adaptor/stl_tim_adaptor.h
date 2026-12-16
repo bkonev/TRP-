@@ -492,6 +492,29 @@ namespace Adaptors
         IsUniversal isUniversal;
         IsStep isStep;
         const_internal_rep_iterator iend = adaptor.end();
+
+        // A universal clause C also holds in the current state. A step
+        // clause P => next D whose left-hand side P contradicts C (that
+        // is, C subsumes not P) is redundant. Resolution only adds
+        // literals to a left-hand side, so every clause derived from it
+        // is redundant for the same reason, and a conclusion
+        // P => next false already follows from C: it adds nothing to the
+        // loop. Below, C is rewritten into true => next C, which cannot
+        // delete such clauses, so C is also kept as a subsumer. It must
+        // not be an ordinary clause of the set: it would be taken for
+        // the conclusion (not C) => next false.
+        for(const_internal_rep_iterator i = adaptor.begin();
+                i != iend; ++i)
+        {
+            if(isUniversal(*i))
+            {
+                LiteralList literalList((*i)->begin(), (*i)->end());
+                get_first().addSubsumer(
+                    make_sclause(literalList, emptyLiteralList,
+                        std::string("loop U") + itos((*i)->getId())).getInternalRep());
+            }
+        }
+
         for(const_internal_rep_iterator i = adaptor.begin();
                 i != iend; ++i)
         {
@@ -510,7 +533,7 @@ namespace Adaptors
 //std::cerr << std::endl;
                 this->toFirst(tmpSClause.getInternalRep());
             }
-            if(isStep(*i))
+            if(isStep(*i) && !get_first().forwardSubsumption(*i))
             {
                 this->toFirst(*i);
             }

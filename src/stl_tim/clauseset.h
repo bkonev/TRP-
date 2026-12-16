@@ -66,6 +66,12 @@ namespace PropositionalProver
         void
         push_back(const PClause& pclause);
 
+        // Adds a clause that is only used to delete other clauses by
+        // subsumption: it never takes part in inferences and iterators
+        // do not visit it.
+        void
+        addSubsumer(const PClause& pclause);
+
         /*void
         remove(const PClause& pclause);*/
 

@@ -36,6 +36,14 @@ namespace PropositionalProver
         mySubsumptionIndex.insert(pclause); 
     }
 
+    void
+    Active::addSubsumer(const PClause& pclause)
+    {
+        // Not in the resolution index. If backward subsumption deletes
+        // this clause, ResolutionIndex::remove ignores it.
+        mySubsumptionIndex.insert(pclause);
+    }
+
     /*
     void
     Active::remove(const PClause& pclause)
