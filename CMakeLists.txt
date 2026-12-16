@@ -36,21 +36,21 @@ endif()
 set(TRP_BUILD_ROOT "${CMAKE_SOURCE_DIR}/build")
 
 add_custom_target(release
-  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/release -G ${CMAKE_GENERATOR} -DCMAKE_BUILD_TYPE=Release
   COMMAND ${CMAKE_COMMAND} --build ${TRP_BUILD_ROOT}/release
-  COMMENT "Configure and build Release with Ninja"
+  COMMENT "Configure and build Release"
 )
 
 add_custom_target(debug
-  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
+  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/debug -G ${CMAKE_GENERATOR} -DCMAKE_BUILD_TYPE=Debug
   COMMAND ${CMAKE_COMMAND} --build ${TRP_BUILD_ROOT}/debug
-  COMMENT "Configure and build Debug with Ninja"
+  COMMENT "Configure and build Debug"
 )
 
 add_custom_target(profile
-  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/profile -G Ninja -DCMAKE_BUILD_TYPE=Profile
+  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/profile -G ${CMAKE_GENERATOR} -DCMAKE_BUILD_TYPE=Profile
   COMMAND ${CMAKE_COMMAND} --build ${TRP_BUILD_ROOT}/profile
-  COMMENT "Configure and build Profile with Ninja"
+  COMMENT "Configure and build Profile"
 )
 
 file(READ "${CMAKE_SOURCE_DIR}/VERSION" _VERSION_CONTENT)
@@ -79,10 +79,13 @@ set(CMAKE_CXX_FLAGS_PROFILE "-pg -g -O3" CACHE STRING "" FORCE)
 find_package(BISON REQUIRED)
 find_package(FLEX REQUIRED)
 find_program(GENGETOPT gengetopt REQUIRED)
+# Only the header-only boost::object_pool is used, so old versions do: 1.75 is
+# what Rocky/RHEL 9 packages.
 # Prefer config packages if available; fall back to the module-based finder.
-find_package(Boost 1.83 CONFIG QUIET)
+set(TRP_BOOST_MIN_VERSION 1.75)
+find_package(Boost ${TRP_BOOST_MIN_VERSION} CONFIG QUIET)
 if(NOT Boost_FOUND)
-  find_package(Boost 1.83 REQUIRED)
+  find_package(Boost ${TRP_BOOST_MIN_VERSION} REQUIRED)
 endif()
 
 set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -181,8 +184,9 @@ target_include_directories(trp PRIVATE
   "${CMAKE_SOURCE_DIR}/src"
   "${GEN_DIR}"
   "${GETOPT_DIR}"
-  ${Boost_INCLUDE_DIRS}
 )
+# SYSTEM: do not report warnings in Boost's own headers.
+target_include_directories(trp SYSTEM PRIVATE ${Boost_INCLUDE_DIRS})
 
 if(APPLE)
   # Work around missing libc++ includes in some CLT setups if an SDK is defined.

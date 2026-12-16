@@ -73,7 +73,7 @@ std::cerr << std::endl;*/
                IndexCarier::const_iterator >
     ResolutionIndex::getStartingWith(const Literal& l) const
     {
-        IndexCarier list;
+        static const IndexCarier list; // outlives the returned iterators
         IndexCarier::const_iterator lb = list.begin();
         IndexCarier::const_iterator le = list.end();
         index_t::const_iterator pos = index.find(l);

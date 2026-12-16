@@ -6,14 +6,13 @@
 
 #define YYDEBUG 1
 
-// Builder will be passed to yyparse as argument
-#define YYPARSE_PARAM param
+// The builder is passed to yyparse as an argument (see %parse-param)
 #define builder (static_cast<Builders::GenericBuilder*>(param))
 
 using Builders::pbuilding_obj;
 
 int trp_yylex(void);
-void trp_yyerror(char *);
+void trp_yyerror(void *, const char *);
 
 FILE* trp_yyinsave = (FILE*) 0;
 extern FILE* trp_yyin;
@@ -22,6 +21,9 @@ bool  orderFileGiven = false;
 pbuilding_obj trp_parse_result;
 
 %}
+
+/* Not YYPARSE_PARAM: Bison 3 no longer supports it. */
+%parse-param {void *param}
 
 %union {
 	pbuilding_obj object;
@@ -229,7 +231,7 @@ extern "C" {
 }
 
 void
-trp_yyerror(char *s)
+trp_yyerror(void *, const char *s)
 {
     if (trp_errlineno == -1)
         trp_errlineno = trp_yylineno;

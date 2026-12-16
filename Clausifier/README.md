@@ -21,6 +21,9 @@ cd Clausifier/mine
 ./clean.sh       # remove intermediate files
 ```
 
+On Rocky Linux / RHEL 9, OCaml is the package `ocaml` in the CRB repository;
+`buildbs.sh` also needs `glibc-static`. macOS does not support static linking.
+
 `buildAll.sh` runs `build.sh`, `buildb.sh` and `clean.sh`.
 
 The `fotranslate*` copies switch on the first-order mode: it is selected when
