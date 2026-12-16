@@ -27,6 +27,8 @@
 /**************************************************************/
 #include <iostream>
 #include <iomanip>
+#include <fstream>
+#include <set>
 #include <unistd.h>
 #include "adaptor/stl_tim_adaptor.h"
 #include "trim/trim.h"
@@ -100,6 +102,35 @@ int main(int argc, char **argv)
         TRPPPOptions cmdOptions(argc, argv);
 
         // parse the file
+        // literal selection: fixed before any clause is built
+        {
+            const std::string& sel = cmdOptions.getSelection();
+            PropositionalProver::Clause::SelectionMode mode =
+                (sel == "largest") ? PropositionalProver::Clause::selectLargest :
+                (sel == "smallest") ? PropositionalProver::Clause::selectSmallest :
+                (sel == "random") ? PropositionalProver::Clause::selectRandom :
+                (sel == "model") ? PropositionalProver::Clause::selectModel :
+                PropositionalProver::Clause::selectNone;
+            PropositionalProver::Clause::setSelection(mode, cmdOptions.getSelectionSeed());
+            if (mode == PropositionalProver::Clause::selectModel)
+            {
+                std::ifstream modelFile(cmdOptions.getSelectionModelFile().c_str());
+                if (!modelFile)
+                {
+                    std::cerr << "Cannot open the model file "
+                        << cmdOptions.getSelectionModelFile() << std::endl;
+                    return 2;
+                }
+                std::set<std::string> trueNames;
+                std::string name;
+                while (modelFile >> name)
+                {
+                    trueNames.insert(name);
+                }
+                PropositionalProver::Clause::setSelectionModel(trueNames);
+            }
+        }
+
         TRPParser<Builder> parser(cmdOptions.getFileName(),
                                      cmdOptions.getOrderFileName());
         if(parser.parseOk())

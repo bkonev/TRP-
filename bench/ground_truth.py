@@ -7,7 +7,7 @@ one row per formula: file, truth (SAT, UNSAT, TIMEOUT or ERROR), seconds.
 
 Usage:
   python3 -I bench/ground_truth.py BENCH_ROOT OUT.csv [--timeout S] [--jobs N]
-      [--ltlfilt PATH] [--only SUBSTRING]
+      [--ltlfilt PATH] [--only SUBSTRING] [--resume]
   python3 -I bench/ground_truth.py --convert FILE.trp   # print the Spot formula
 
 The conversion follows the clausifier's grammar (Clausifier/mine/foyacc.mly):
@@ -23,7 +23,6 @@ import os
 import re
 import subprocess
 import sys
-import threading
 import time
 
 TOKEN = re.compile(r'\s+|;[^\n]*|<->|<=>|->|=>|[()~&|]|[A-Za-z][A-Za-z0-9_]*')
@@ -55,87 +54,83 @@ def tokenize(text):
     return tokens
 
 
-class Parser:
-    def __init__(self, tokens):
-        self.t = tokens
-        self.i = 0
-
-    def peek(self):
-        return self.t[self.i] if self.i < len(self.t) else None
-
-    def take(self):
-        tok = self.peek()
-        if tok is None:
-            raise ValueError('unexpected end of formula')
-        self.i += 1
-        return tok
-
-    def formula(self):
-        f = self.binary(0)
-        if self.peek() is not None:
-            raise ValueError('unexpected %r' % self.peek())
-        return f
-
-    def binary(self, level):
-        if level == len(BINARY_LEVELS):
-            return self.unary()
-        ops = BINARY_LEVELS[level]
-        left = self.binary(level + 1)
-        while self.peek() in ops:
-            op = ops[self.take()]
-            right = self.binary(level + 1)
-            left = '(%s %s %s)' % (left, op, right)
-        return left
-
-    def unary(self):
-        tok = self.peek()
-        if tok in UNARY:
-            self.take()
-            return '(%s %s)' % (UNARY[tok], self.unary())
-        return self.primary()
-
-    def primary(self):
-        tok = self.take()
-        if tok == '(':
-            f = self.binary(0)
-            if self.take() != ')':
-                raise ValueError('missing )')
-            return f
-        if tok == 'True':
-            return 'true'
-        if tok == 'False':
-            return 'false'
-        if tok in ('alwaysp', 'sometimep'):
-            raise ValueError('past-time operators are not supported')
-        if tok in KEYWORDS or not re.match(r'[A-Za-z]', tok):
-            raise ValueError('unexpected %r' % tok)
-        return '"%s"' % tok
+# binding strength of each binary operator (higher binds tighter) and its
+# Spot spelling; all associate to the left
+BINARY = {}
+for strength, ops in enumerate(BINARY_LEVELS, 1):
+    for tok, spot in ops.items():
+        BINARY[tok] = (strength, spot)
 
 
 def convert(text):
-    return Parser(tokenize(text)).formula()
+    """Convert one formula to Spot syntax.
 
+    An operator-precedence (shunting-yard) parser with explicit stacks, so
+    that deeply nested formulas need no recursion.
+    """
+    operands = []   # converted subformulas
+    operators = []  # '(' , ('u', spot) for unary, ('b', strength, spot)
+    expect_operand = True
 
-def convert_deep(text):
-    """convert() with enough stack for deeply nested formulas."""
-    result = {}
+    def apply_top():
+        op = operators.pop()
+        if op[0] == 'u':
+            if not operands:
+                raise ValueError('missing operand')
+            operands.append('(%s %s)' % (op[1], operands.pop()))
+        else:
+            if len(operands) < 2:
+                raise ValueError('missing operand')
+            right = operands.pop()
+            left = operands.pop()
+            operands.append('(%s %s %s)' % (left, op[2], right))
 
-    def work():
-        try:
-            result['f'] = convert(text)
-        except Exception as e:  # reported to the caller
-            result['e'] = e
-    old = sys.getrecursionlimit()
-    sys.setrecursionlimit(1000000)
-    threading.stack_size(512 * 1024 * 1024)
-    th = threading.Thread(target=work)
-    th.start()
-    th.join()
-    threading.stack_size(0)
-    sys.setrecursionlimit(old)
-    if 'e' in result:
-        raise result['e']
-    return result['f']
+    for tok in tokenize(text):
+        if expect_operand:
+            if tok in UNARY:
+                operators.append(('u', UNARY[tok]))
+            elif tok == '(':
+                operators.append('(')
+            elif tok == 'True':
+                operands.append('true')
+                expect_operand = False
+            elif tok == 'False':
+                operands.append('false')
+                expect_operand = False
+            elif tok in ('alwaysp', 'sometimep'):
+                raise ValueError('past-time operators are not supported')
+            elif tok in KEYWORDS or not re.match(r'[A-Za-z]', tok):
+                raise ValueError('unexpected %r' % tok)
+            else:
+                operands.append('"%s"' % tok)
+                expect_operand = False
+        else:
+            if tok in BINARY:
+                strength, spot = BINARY[tok]
+                # unary operators bind tighter than any binary one; binary
+                # operators of the same strength associate to the left
+                while operators and operators[-1] != '(' and (
+                        operators[-1][0] == 'u' or operators[-1][1] >= strength):
+                    apply_top()
+                operators.append(('b', strength, spot))
+                expect_operand = True
+            elif tok == ')':
+                while operators and operators[-1] != '(':
+                    apply_top()
+                if not operators:
+                    raise ValueError('unbalanced )')
+                operators.pop()
+            else:
+                raise ValueError('unexpected %r' % tok)
+    if expect_operand:
+        raise ValueError('unexpected end of formula')
+    while operators:
+        if operators[-1] == '(':
+            raise ValueError('missing )')
+        apply_top()
+    if len(operands) != 1:
+        raise ValueError('malformed formula')
+    return operands[0]
 
 
 def check(args, path):
@@ -144,9 +139,6 @@ def check(args, path):
     try:
         with open(path) as f:
             formula = convert(f.read())
-    except RecursionError:
-        with open(path) as f:
-            formula = convert_deep(f.read())
     except ValueError as e:
         return {'file': rel, 'truth': 'ERROR', 'seconds': '0', 'note': str(e)}
     spot_file = os.path.join(args.cache, rel[:-len('.trp')] + '.ltl')
@@ -180,10 +172,12 @@ def main():
     ap.add_argument('--ltlfilt', default='ltlfilt')
     ap.add_argument('--cache', default=None, help='directory for the Spot formulas (default: OUT.ltl/)')
     ap.add_argument('--only', default='')
+    ap.add_argument('--resume', action='store_true',
+                    help='keep the rows already in OUT.csv and check only the other formulas')
     args = ap.parse_args()
     if args.convert:
         with open(args.convert) as f:
-            print(convert_deep(f.read()))
+            print(convert(f.read()))
         return
     if not args.root or not args.out:
         ap.error('BENCH_ROOT and OUT.csv are required')
@@ -191,11 +185,18 @@ def main():
     args.cache = os.path.abspath(args.cache or (args.out + '.ltl'))
     files = sorted(os.path.join(d, n) for d, _, ns in os.walk(args.root)
                    for n in ns if n.endswith('.trp') and args.only in os.path.join(d, n))
-    print('%d formulas, %d jobs, time limit %ds' % (len(files), args.jobs, args.timeout),
-          file=sys.stderr)
-    with open(args.out, 'w', newline='') as f:
+    resumed = 0
+    if args.resume and os.path.exists(args.out):
+        done_files = {r['file'] for r in csv.DictReader(open(args.out))}
+        before = len(files)
+        files = [p for p in files if os.path.relpath(p, args.root) not in done_files]
+        resumed = before - len(files)
+    print('%d formulas (%d already done), %d jobs, time limit %ds'
+          % (len(files), resumed, args.jobs, args.timeout), file=sys.stderr)
+    with open(args.out, 'a' if resumed else 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=['file', 'truth', 'seconds', 'note'])
-        w.writeheader()
+        if not resumed:
+            w.writeheader()
         done = 0
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as ex:
             for row in ex.map(lambda p: check(args, p), files):

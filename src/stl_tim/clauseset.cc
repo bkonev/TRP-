@@ -155,7 +155,8 @@ TRACE(indexModule, {
     Active::resolve(const PClause& c, std::list<PClause>& result) const
     {
         Clause* rc; //result clause
-        Literal leading = c->getLeadingLiteral();
+        // resolve on the eligible (selected or maximal) literal
+        Literal leading = c->getEligibleLiteral();
         std::pair< IndexCarier::const_iterator, 
                    IndexCarier::const_iterator >
             candidates = this->getComplementary(leading);

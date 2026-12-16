@@ -40,3 +40,7 @@ tests/snapshot-*.jsonl
 /Clausifier/mine/fotranslate.bin
 /Clausifier/mine/fotranslate.static.bin
 /Clausifier/mine/tests/*.in
+
+# Benchmark helpers
+/bench/mss_helper
+__pycache__/

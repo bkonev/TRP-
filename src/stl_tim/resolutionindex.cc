@@ -32,7 +32,7 @@ namespace PropositionalProver
     void 
     ResolutionIndex::insert(const PClause& __x)
     {
-        index[__x->getLeadingLiteral()].push_back(__x);
+        index[__x->getEligibleLiteral()].push_back(__x);
     }
 
     void
@@ -44,7 +44,7 @@ std::cerr << std::endl << "from ";
 this->dump(std::cerr);
 std::cerr << std::endl;*/
         index_t::iterator pos = 
-            index.find((__x)->getLeadingLiteral());
+            index.find((__x)->getEligibleLiteral());
         if (pos == index.end())
         {
             return;

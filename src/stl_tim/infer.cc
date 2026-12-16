@@ -357,9 +357,10 @@ TRACE(resolutionModule, {
    d->dump(std::cerr);
    std::cerr << std::endl;
 });
-        CI citer = c->begin();
-        CI diter = d->begin();
-        if (!checkConditions(*citer,*diter))
+        // resolve on the eligible (selected or maximal) literals
+        const CI cElig = c->begin() + c->getEligibleIndex();
+        const CI dElig = d->begin() + d->getEligibleIndex();
+        if (!checkConditions(*cElig,*dElig))
         {
 TRACE(resolutionModule, {
   std::cerr << "clauses cannot be resolved" << std::endl;
@@ -367,11 +368,15 @@ TRACE(resolutionModule, {
             return 0;
         }
 
-        Assert(areComplementary(*citer,*diter), "resolveMaximals Called with wrong arguments");
+        Assert(areComplementary(*cElig,*dElig), "resolveMaximals Called with wrong arguments");
 
-        ++citer; ++diter; // first literals are maximal; we resolve on it
+        // merge the remaining literals, skipping the ones resolved upon
+        CI citer = c->begin();
+        CI diter = d->begin();
         CI cend  = c->end();
         CI dend  = d->end();
+        if (citer == cElig) ++citer;
+        if (diter == dElig) ++diter;
         // AttributeTransformer models unification
         AttributeTransformer cTransformer(c->getLeadingLiteral().getAttribute(),
                 d->getLeadingLiteral().getAttribute());
@@ -410,8 +415,8 @@ TRACE(resolutionModule, {
                 Literal tempLiteral = *citer;
                 tempLiteral.setAttribute(cTransformedAttribute);
                 result.push_back(tempLiteral); // (implicit) factor
-                ++citer;
-                ++diter;
+                if (++citer == cElig) ++citer;
+                if (++diter == dElig) ++diter;
             }
             else
                 if ((cSign != dSign) &&
@@ -432,12 +437,14 @@ TRACE(resolutionModule, {
                     if (!(dTransformedAttribute < cTransformedAttribute)&&( (cTransformedAttribute < dTransformedAttribute) || (cProposition < dProposition)))
                     {
                         Literal tempLiteral = *diter++;
+                        if (diter == dElig) ++diter;
                         tempLiteral.setAttribute(dTransformedAttribute);
                         result.push_back(tempLiteral); 
                     }
                     else
                     {
                         Literal tempLiteral = *citer++;
+                        if (citer == cElig) ++citer;
                         tempLiteral.setAttribute(cTransformedAttribute);
                         result.push_back(tempLiteral); 
                     }
@@ -447,6 +454,7 @@ TRACE(resolutionModule, {
         while (citer != cend)
         {
             Literal tempLiteral = *citer++;
+            if (citer == cElig) ++citer;
             tempLiteral.setAttribute(cTransformer(tempLiteral.getAttribute()));
             result.push_back(tempLiteral); 
         }
@@ -454,6 +462,7 @@ TRACE(resolutionModule, {
         while (diter != dend)
         {
             Literal tempLiteral = *diter++;
+            if (diter == dElig) ++diter;
             tempLiteral.setAttribute(dTransformer(tempLiteral.getAttribute()));
             result.push_back(tempLiteral);
         }

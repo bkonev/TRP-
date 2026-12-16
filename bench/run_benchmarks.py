@@ -10,7 +10,7 @@ counters.
 Usage:
   python3 -I bench/run_benchmarks.py BENCH_ROOT OUT.csv
       [--translate PATH] [--trp PATH] [--timeout SECONDS] [--jobs N]
-      [--cache DIR] [--trp-opts "OPTIONS"] [--only SUBSTRING]
+      [--cache DIR] [--trp-opts "OPTIONS"] [--only SUBSTRING] [--files LIST]
 
 BENCH_ROOT is searched recursively for *.trp files, e.g. the extracted
 Schuppan-Darmawan (ATVA 2011) archives
@@ -44,7 +44,7 @@ PROFILE_KEYS = [
     'total-resolvents', 'in-phase',
 ]
 FIELDS = (['family', 'subfamily', 'file', 'translate_seconds', 'snf_bytes',
-           'answer', 'seconds', 'max_rss_mb']
+           'model_seconds', 'model_note', 'answer', 'seconds', 'max_rss_mb']
           + sorted(set(STAT_KEYS.values()))
           + [k.replace('-', '_') for k in PROFILE_KEYS])
 
@@ -124,8 +124,29 @@ def one(args, path):
         row['answer'] = err
         return row
     row['snf_bytes'] = os.path.getsize(snf)
+    model_opts = []
+    if args.model_mode:
+        # an assignment for --select=model (see semantic_model.py), cached
+        model = snf[:-len('.snf')] + '.' + args.model_mode + '.model'
+        start = time.monotonic()
+        try:
+            r = subprocess.run([sys.executable, '-I',
+                                os.path.join(HERE, 'semantic_model.py'), snf, model,
+                                '--mode', args.model_mode, '--stats'],
+                               capture_output=True, text=True,
+                               timeout=args.translate_timeout)
+        except subprocess.TimeoutExpired:
+            row['model_seconds'] = '%.3f' % (time.monotonic() - start)
+            row['answer'] = 'MODEL_TIMEOUT'
+            return row
+        row['model_seconds'] = '%.3f' % (time.monotonic() - start)
+        row['model_note'] = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else ''
+        if r.returncode != 0:
+            row['answer'] = 'MODEL_ERROR'
+            return row
+        model_opts = ['--select=model', '--select-model=' + model]
     argv = ([args.trp, '--profile', '--time-limit', str(args.timeout)]
-            + shlex.split(args.trp_opts) + [snf])
+            + shlex.split(args.trp_opts) + model_opts + [snf])
     rc, out, seconds, rss = run_with_rusage(argv, args.timeout + 30)
     row['seconds'] = '%.3f' % seconds
     row['max_rss_mb'] = '' if rss is None else '%.1f' % rss
@@ -168,7 +189,11 @@ def main():
     ap.add_argument('--cache', default=None,
                     help='directory for the SNF files (default: OUT.snf/)')
     ap.add_argument('--trp-opts', default='')
+    ap.add_argument('--model-mode', default=None, choices=['mss', 'polarity', 'random'],
+                    help='use --select=model with an assignment from semantic_model.py')
     ap.add_argument('--only', default='', help='only files whose path contains this')
+    ap.add_argument('--files', default=None,
+                    help='only the formulas listed in this file (paths relative to BENCH_ROOT)')
     args = ap.parse_args()
     args.root = os.path.abspath(args.root)
     args.cache = os.path.abspath(args.cache or (args.out + '.snf'))
@@ -178,6 +203,9 @@ def main():
         for n in names:
             if n.endswith('.trp') and args.only in os.path.join(d, n):
                 files.append(os.path.join(d, n))
+    if args.files:
+        wanted = {line.strip() for line in open(args.files) if line.strip()}
+        files = [p for p in files if os.path.relpath(p, args.root) in wanted]
     files.sort()
     print('%d formulas, %d jobs, time limit %ds' % (len(files), args.jobs, args.timeout),
           file=sys.stderr)

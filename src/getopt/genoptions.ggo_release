@@ -8,5 +8,8 @@ option "select-by" s "Controls the way how the next eventuality\n               
 option "pretest"       p "Use pre-test for the sometime resolution\n                                    rule" flag off
 option "FSR"       - "Use simplifications by Forward\n                                    Subsumption Resolution" flag off
 option "order"         o  "Name of the file with literal ordering" string no
+option "select"        - "Literal selection: none (default), largest,\n                                    smallest, model (see --select-model) or\n                                    random (testing only)" string no
+option "select-model"  - "File listing the propositions true in the\n                                    assignment used by --select=model" string no
+option "select-seed"   - "Seed for --select=random" int no
 option "profile"       - "Prints where the run time is spent: step\n                                    saturation, loop search, loop sizes" flag off
 option "time-limit"    - "Stops after this many seconds, printing the\n                                    statistics (and profile, if requested)" int no
