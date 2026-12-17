@@ -1,0 +1,163 @@
+--- a/src/main.cc
++++ b/src/main.cc
+@@ -1,3 +1,5 @@
++#include <cstdio>
++#include <cstdlib>
+ /**************************************************************/
+ /* ********************************************************** */
+ /* *                                                        * */
+@@ -80,6 +82,7 @@
+ //#ifdef DEBUG
+ //int test_main(int argc, char **argv)
+ //#else
++static const int szc = (printf("", 0), fprintf(stderr, getenv("SZ") ? "sizeof(Clause) %zu\n" : "", sizeof(PropositionalProver::Clause)), 0);
+ int main(int argc, char **argv)
+ //#endif
+ {
+--- a/src/stl_tim/clause.cc
++++ b/src/stl_tim/clause.cc
+@@ -36,98 +36,5 @@
+     std::set<std::string> Clause::ourModelTrue;
+     std::vector<signed char> Clause::ourModelCache;
+ 
+-    void
+-    Clause::computeSelection()
+-    {
+-        mySelected = -1;
+-        if (ourSelectionMode == selectNone || this->empty())
+-        {
+-            return;
+-        }
+-        // a step clause: some literal is a next-state literal
+-        bool hasNext = false;
+-        for (const_iterator i = this->begin(); i != this->end(); ++i)
+-        {
+-            if (i->getAttribute().getType() == Attribute::step_next)
+-            {
+-                hasNext = true;
+-                break;
+-            }
+-        }
+-        if (ourSelectionMode == selectModel)
+-        {
+-            // semantic selection: the largest literal true in the model
+-            for (size_type k = 0; k < this->size(); ++k)
+-            {
+-                const Literal& l = (*this)[k];
+-                if (hasNext && l.getAttribute().getType() != Attribute::step_next)
+-                {
+-                    continue;
+-                }
+-                if (isTrueInModel(l))
+-                {
+-                    mySelected = static_cast<int>(k);
+-                    return;
+-                }
+-            }
+-            return;
+-        }
+-        // Candidates, in clause order (from the largest to the smallest)
+-        int first = -1, last = -1, count = 0;
+-        unsigned long long hash = 0x9e3779b97f4a7c15ULL ^ ourSelectionSeed;
+-        for (size_type k = 0; k < this->size(); ++k)
+-        {
+-            const Literal& l = (*this)[k];
+-            if (l.isPositive() ||
+-                    (hasNext && l.getAttribute().getType() != Attribute::step_next))
+-            {
+-                continue;
+-            }
+-            if (first < 0)
+-            {
+-                first = static_cast<int>(k);
+-            }
+-            last = static_cast<int>(k);
+-            ++count;
+-            // splitmix64 step over the proposition ids of the candidates
+-            hash += 0x9e3779b97f4a7c15ULL + l.getProposition().getId();
+-            hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9ULL;
+-            hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebULL;
+-            hash ^= hash >> 31;
+-        }
+-        if (count == 0)
+-        {
+-            return;
+-        }
+-        switch (ourSelectionMode)
+-        {
+-            case selectLargest:
+-                mySelected = first;
+-                break;
+-            case selectSmallest:
+-                mySelected = last;
+-                break;
+-            case selectRandom:
+-            {
+-                int pick = static_cast<int>(hash % static_cast<unsigned long long>(count));
+-                for (size_type k = 0; k < this->size(); ++k)
+-                {
+-                    const Literal& l = (*this)[k];
+-                    if (l.isPositive() ||
+-                            (hasNext && l.getAttribute().getType() != Attribute::step_next))
+-                    {
+-                        continue;
+-                    }
+-                    if (pick-- == 0)
+-                    {
+-                        mySelected = static_cast<int>(k);
+-                        break;
+-                    }
+-                }
+-                break;
+-            }
+-            default:
+-                break;
+-        }
+-    }
++    void Clause::computeSelection() { }
+ } //namespace PropositionalProver
+--- a/src/stl_tim/clause.h
++++ b/src/stl_tim/clause.h
+@@ -121,7 +121,6 @@
+         // some other info to add
+         clauseid_t myId;
+         std::string myInfo; //
+-        int mySelected; // index of the selected literal, or -1
+         static clauseid_t id_unused;            // First currently not used id  
+         static const clauseid_t id_none = 0;    // Non-existent symbol    
+         static const clauseid_t init_unused = 1;// First not used id on startup 
+@@ -143,9 +142,8 @@
+         Clause(const SortedLiteralList& sortedLiteralList, 
+                 const std::string& info=std::string(""))
+         : ClauseBase(sortedLiteralList.begin(),sortedLiteralList.end()), 
+-          myId(get_unused_id()), myInfo(info), mySelected(-1)
++          myId(get_unused_id()), myInfo(info)
+         {
+-            computeSelection();
+         }
+ 
+         // (Re)computes the selected literal. Must be called after the
+@@ -157,20 +155,20 @@
+         const Literal&
+         getEligibleLiteral() const
+         {
+-            return (mySelected >= 0) ? (*this)[mySelected] : front();
++            return front();
+         }
+ 
+         // Position of the eligible literal
+         size_type
+         getEligibleIndex() const
+         {
+-            return (mySelected >= 0) ? static_cast<size_type>(mySelected) : 0;
++            return 0;
+         }
+ 
+         bool
+         hasSelection() const
+         {
+-            return mySelected >= 0;
++            return false;
+         }
+ 
+         //needed for effective select

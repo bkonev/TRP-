@@ -1,0 +1,55 @@
+--- a/src/prover/search.h
++++ b/src/prover/search.h
+@@ -40,6 +40,7 @@
+ #include "modules.h"
+ #include "interrupthandler.h"
+ 
++extern bool gInLoop;
+ namespace TemporalProver
+ {
+ 
+@@ -240,10 +241,10 @@
+                 // we do not need to consider this eventuality fule
+                 // trying to find a loop in i->getEventuality()
+                 const unsigned long resolventsBefore = resolventsSoFar();
+-                Profiling::startLoopSearch();
++                Profiling::startLoopSearch(); gInLoop=true;
+                 LoopList loopList(getLoopSearchClauseSet(), i->getEventuality(), options);
+                 bool loopExists = loopList.search();
+-                Profiling::endLoopSearch(loopExists,
++                gInLoop=false; Profiling::endLoopSearch(loopExists,
+                         loopExists ? loopList.end() - loopList.begin() : 0,
+                         resolventsSoFar() - resolventsBefore);
+ #ifdef COLLECT_STAT
+--- a/src/stl_tim/clause.cc
++++ b/src/stl_tim/clause.cc
+@@ -27,6 +27,13 @@
+ /**************************************************************/
+ #include "clause.h"
+ 
++#include <cstdlib>
++#include <cstdio>
++// experiment only: counts by [in loop search][kind], and partial selection
++bool gInLoop=false; unsigned long gCnt[2][5];
++static const int gP = getenv("TRP_SELP")?atoi(getenv("TRP_SELP")):100;
++static const int gWhere = getenv("TRP_SELW")?atoi(getenv("TRP_SELW")):0;
++static struct Pr{~Pr(){for(int i=0;i<2;i++)printf("Count%d: %lu %lu %lu %lu %lu\n",i,gCnt[i][0],gCnt[i][1],gCnt[i][2],gCnt[i][3],gCnt[i][4]);}} gPr;
+ namespace PropositionalProver
+ {
+     clauseid_t Clause::id_unused = Clause::init_unused;
+@@ -95,10 +102,15 @@
+             hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebULL;
+             hash ^= hash >> 31;
+         }
++        // kinds: 0 none negative; 1 maximal literal is negative (=ordered for largest);
++        // 2 maximal positive, one negative; 3 maximal positive, two or more; 4 total
++        ++gCnt[gInLoop][4];
++        ++gCnt[gInLoop][count==0?0:first==0?1:count==1?2:3];
+         if (count == 0)
+         {
+             return;
+         }
++        if (gP < 100 && (int)((hash ^ (hash>>17)) % 100ULL) >= gP) return;
+         switch (ourSelectionMode)
+         {
+             case selectLargest:

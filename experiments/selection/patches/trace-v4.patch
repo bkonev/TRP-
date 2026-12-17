@@ -1,0 +1,169 @@
+--- a/src/stl_tim/clauseset.cc
++++ b/src/stl_tim/clauseset.cc
+@@ -29,6 +29,7 @@
+ 
+ namespace PropositionalProver
+ {
++    unsigned long tautCount = 0; // scratch
+     void
+     Active::push_back(const PClause& pclause) 
+     {
+@@ -177,6 +178,7 @@
+                 ++p)
+         {
+             rc = resolveMaximals(*p, c);
++            if(!rc) { static const bool tl=std::getenv("TRP_EVLOG")!=0; if(tl) ++tautCount; }
+             if(rc)
+             {
+                 PClause prc(rc);
+--- a/src/stl_tim/stl_tim.cc
++++ b/src/stl_tim/stl_tim.cc
+@@ -28,7 +28,10 @@
+ #include "stl_tim.h"
+ #include "subsumptionindex.h"
+ #include <cstdint>
++#include <cstdlib>
++#include <cstdio>
+ #include <unordered_set>
++#include <cstdlib>
+ #include <sstream>
+ #include <vector>
+ #include "misc/i2s.h"
+@@ -36,6 +39,7 @@
+ 
+ namespace PropositionalProver
+ {
++    extern unsigned long tautCount;
+ #ifdef DEBUG
+     std::string
+     ClauseSet::archiveKey(const PClause& clause)
+@@ -75,6 +79,18 @@
+         return signature;
+     }
+ 
++    // ---- scratch event log (TRP_EVLOG=file) ----
++    static FILE* evf() { static const char* n=std::getenv("TRP_EVLOG"); static FILE* f = n ? std::fopen(n,"w") : 0; return f; }
++    static void evClause(char tag, const PClause& c)
++    {
++        FILE* f=evf(); if(!f) return;
++        std::fprintf(f,"%c %lu %s |",tag,(unsigned long)c->getId(),c->getInfo().empty()?"-":[](std::string x){for(char&k:x)if(k==' ')k='_';return x;}(c->getInfo()).c_str());
++        for (Clause::const_iterator l=c->begin(); l!=c->end(); ++l)
++            std::fprintf(f," %s%s%s",l->getSign()?"":"-",l->getAttribute().getType()==Attribute::step_next?"@":l->getAttribute().getType()==Attribute::initial?"!":"",l->getProposition().getName().c_str());
++        std::fprintf(f," | %d\n",(int)(c->size()?c->getEligibleIndex():0));
++    }
++    #define EV(...) do{ if(evf()) std::fprintf(evf(),__VA_ARGS__); }while(0)
++
+     std::pair<bool, bool>
+     ClauseSet::saturate(const ClauseSet::Flags& f)
+     {
+@@ -82,6 +98,12 @@
+         Passive& passive = get_second();
+ 
+         bool anythingNew = false;
++        if(evf()) {
++            EV("S %d\n",(int)f.loopSearch);
++            for(Active::const_iterator i=active.begin(); i!=active.end(); ++i) evClause('B',*i);
++            for(Passive::const_iterator i=passive.begin(); i!=passive.end(); ++i) evClause('P',*i);
++        }
++        struct AtEnd { Active& a; AtEnd(Active& x):a(x){} ~AtEnd(){ if(evf()) { for(Active::const_iterator i=a.begin(); i!=a.end(); ++i) EV("Z %lu\n",(unsigned long)(*i)->getId()); EV("T %lu\nE\n",tautCount); tautCount=0; std::fflush(evf()); } } } atEnd(active);
+ 
+         while (passive.size())
+         {
+@@ -103,6 +125,7 @@
+             unsigned int tmpResult = active.forwardSubsumption(current);
+             if (tmpResult)
+             {
++                EV("X %lu %u\n",(unsigned long)current->getId(),tmpResult);
+ #ifdef COLLECT_STAT
+                 ourStatistics.addForwardSubsumptions(1);
+ #endif //COLLECT_STAT
+@@ -126,6 +149,7 @@
+             // A new clause enters the active set: the clause set has
+             // changed, even if no resolvent survives below.
+             anythingNew = true;
++            EV("A %lu\n",(unsigned long)current->getId());
+             // simplifying Active by current..
+ #ifdef DEBUG
+             std::vector<PClause> deleted;
+@@ -137,6 +161,9 @@
+                 myDeletedArchive.insert(archiveKey(*d));
+             }
+ #else
++            if(evf()) { std::vector<PClause> del; active.backwardSubsumption(current, ourStatistics, &del);
++                for(size_t q=0;q<del.size();++q) EV("D %lu %lu\n",(unsigned long)del[q]->getId(),(unsigned long)current->getId()); }
++            else
+             active.backwardSubsumption(current, ourStatistics);
+ #endif // DEBUG
+             // adding to active..
+@@ -148,6 +175,7 @@
+             std::list<PClause> newlist;
+             active.resolve(current, newlist);
+ 
++            if(evf()) for(std::list<PClause>::const_iterator q=newlist.begin(); q!=newlist.end(); ++q) evClause('G',*q);
+             bool hasEmptyClause = false;
+             for (std::list<PClause>::const_iterator it = newlist.begin();
+                     it != newlist.end();
+@@ -248,6 +276,7 @@
+                         }
+                         if (clauseSubsumes(candIt->clause, *p))
+                         {
++                            EV("F %lu I %lu\n",(unsigned long)(*p)->getId(),(unsigned long)candIt->clause->getId());
+ #ifdef COLLECT_STAT
+                             ourStatistics.addIndividualSubsumptions(1);
+ #endif //COLLECT_STAT
+@@ -263,6 +292,7 @@
+                     tmpResult = active.forwardSubsumption(*p);
+                     if(tmpResult)
+                     {
++                        EV("F %lu A %u\n",(unsigned long)(*p)->getId(),tmpResult);
+ #ifdef COLLECT_STAT
+                         ourStatistics.addForwardSubsumptions(1);
+ #endif //COLLECT_STAT
+@@ -279,6 +309,7 @@
+                         tmpResult = passive.forwardSubsumption(*p);
+                         if(tmpResult)
+                         {
++                            EV("F %lu P %u\n",(unsigned long)(*p)->getId(),tmpResult);
+ #ifdef COLLECT_STAT
+                             ourStatistics.addForwardSubsumptions(1);
+ #endif //COLLECT_STAT
+@@ -332,7 +363,8 @@
+                 // 
+                 //
+                 //if (((!success) && (f.useFSR)) && (!(f.loopSearch&&((*p)->getLeadingLiteral().getAttribute() == step_now_attr))))
+-                if (((!success) && (f.useFSR)) && (!f.loopSearch))
++                static const bool fsrLoop = std::getenv("TRP_FSRLOOP") != 0;
++                if (((!success) && (f.useFSR)) && (fsrLoop || !f.loopSearch))
+                 {
+                     // SimplifyByFS
+                     //
+@@ -344,10 +376,11 @@
+                         // if in loop search,
+                         // do not allow resolutions in step_now part 
+                         // (goes into next loop candidate)
+-                        //if(f.loopSearch&&(tCi->getAttribute() == step_now_attr))
+-                        //{
+-                        //    break;
+-                        //}
++                        // in loop search, simplify next-state literals only
++                        if(f.loopSearch&&(tCi->getAttribute().getType() == Attribute::step_now))
++                        {
++                            break;
++                        }
+ std::string keptTmpStr;
+ TRACE(FSRModule, {
+         std::ostringstream ost;
+@@ -413,11 +446,12 @@
+                     }
+                 }
+ 
+-                if ((!success) && (f.useFSR) && (!f.loopSearch))
++                if ((!success) && (f.useFSR))
+                 {
+                     // FSR may have removed literals in place
+                     (*p)->computeSelection();
+                 }
++                evClause('K',*p);
+                 passive.push_back(*p); // still, we do not want to loos
+                                        // the generated clauses (might
+                                        // be useful)

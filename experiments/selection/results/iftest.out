@@ -1,0 +1,25 @@
+alaska: only largest solved  n=25  interface atoms: median 39% of all
+   none             solved  0 | resolvents per BFS iteration, median      nan (reached loop search:  0) | initial saturation median 10.00s | stuck in phase {1: 25}
+   largest          solved 25 | resolvents per BFS iteration, median        7 (reached loop search: 25) | initial saturation median 0.00s | stuck in phase {}
+   interface-first  solved  0 | resolvents per BFS iteration, median      nan (reached loop search:  0) | initial saturation median 10.00s | stuck in phase {1: 25}
+   layered          solved  5 | resolvents per BFS iteration, median       23 (reached loop search:  5) | initial saturation median 10.00s | stuck in phase {1: 20}
+rozier: only none solved  n=25  interface atoms: median 46% of all
+   none             solved 23 | resolvents per BFS iteration, median     5577 (reached loop search: 25) | initial saturation median 0.02s | stuck in phase {2: 2}
+   largest          solved  0 | resolvents per BFS iteration, median    67616 (reached loop search: 23) | initial saturation median 0.12s | stuck in phase {2: 22, 3: 1, 1: 2}
+   interface-first  solved 17 | resolvents per BFS iteration, median     7773 (reached loop search: 23) | initial saturation median 0.07s | stuck in phase {1: 2, 2: 5, 3: 1}
+   layered          solved 15 | resolvents per BFS iteration, median     7039 (reached loop search: 22) | initial saturation median 0.18s | stuck in phase {1: 3, 2: 4, 3: 3}
+rozier: both solved  n=25  interface atoms: median 48% of all
+   none             solved 25 | resolvents per BFS iteration, median      691 (reached loop search: 25) | initial saturation median 0.00s | stuck in phase {}
+   largest          solved 25 | resolvents per BFS iteration, median     4568 (reached loop search: 25) | initial saturation median 0.01s | stuck in phase {}
+   interface-first  solved 23 | resolvents per BFS iteration, median      408 (reached loop search: 23) | initial saturation median 0.01s | stuck in phase {1: 2}
+   layered          solved 23 | resolvents per BFS iteration, median      398 (reached loop search: 23) | initial saturation median 0.01s | stuck in phase {1: 2}
+anzu: only none solved  n=25  interface atoms: median 34% of all
+   none             solved 25 | resolvents per BFS iteration, median        8 (reached loop search: 25) | initial saturation median 0.05s | stuck in phase {}
+   largest          solved  0 | resolvents per BFS iteration, median   155088 (reached loop search:  7) | initial saturation median 0.01s | stuck in phase {2: 25}
+   interface-first  solved  0 | resolvents per BFS iteration, median      nan (reached loop search:  0) | initial saturation median 10.00s | stuck in phase {1: 25}
+   layered          solved  0 | resolvents per BFS iteration, median      nan (reached loop search:  0) | initial saturation median 10.00s | stuck in phase {1: 25}
+unsolved by both  n=40  interface atoms: median 47% of all
+   none             solved  0 | resolvents per BFS iteration, median    23245 (reached loop search: 30) | initial saturation median 0.33s | stuck in phase {1: 9, 2: 27, 0: 3, 3: 1}
+   largest          solved  0 | resolvents per BFS iteration, median    80298 (reached loop search: 22) | initial saturation median 4.15s | stuck in phase {1: 16, 2: 21, 3: 3}
+   interface-first  solved  0 | resolvents per BFS iteration, median    21404 (reached loop search: 21) | initial saturation median 5.40s | stuck in phase {1: 19, 2: 15, 3: 5, 0: 1}
+   layered          solved  0 | resolvents per BFS iteration, median    49057 (reached loop search: 18) | initial saturation median 10.01s | stuck in phase {1: 22, 2: 17, 3: 1}

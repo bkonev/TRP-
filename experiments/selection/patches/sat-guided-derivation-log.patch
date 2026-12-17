@@ -1,0 +1,256 @@
+--- a/src/loop_search/loopsearch.h
++++ b/src/loop_search/loopsearch.h
+@@ -40,6 +40,16 @@
+ #include "misc/assert.h"
+ #include "interrupthandler.h"
+ 
++#include "minicdcl.h"
++#include <cstdio>
++#include <cstdlib>
++#include <chrono>
++#include "stl_tim/stl_tim.h"
++// experiment: TRP_SATL 0 off; 1 SAT test, then ordered; 2 assignment per eventuality, literal true; 3 same, literal false
++static const int gSatl = getenv("TRP_SATL")?atoi(getenv("TRP_SATL")):0;
++struct SatlStat { unsigned long searches=0, litImpossible=0, allSat=0, steps=0, dropped=0, baseRes=0, emptyIter=0, emptyIterRes=0, calls=0; double satSec=0;
++ ~SatlStat(){ printf("Satl: %lu %lu %lu %lu %lu %lu %lu %lu %lu %.3f\n",searches,litImpossible,allSat,steps,dropped,baseRes,emptyIter,emptyIterRes,calls,satSec); } };
++inline SatlStat& satl(){ static SatlStat s; return s; }
+ namespace TemporalProver
+ {
+     using namespace TRIMs;
+@@ -160,6 +170,74 @@
+     inline bool 
+     LoopList<ClauseSet>::inferenceBFS()
+     {
++        ClauseSet& original = myClauseSet;
++        ClauseSet* work = &original;
++        std::unique_ptr<ClauseSet> fresh;
++        ++satl().searches;
++        struct Restore { ~Restore(){ if (gSatl >= 2) PropositionalProver::Clause::setSelection(PropositionalProver::Clause::selectNone); } } restore;
++        if (gSatl)
++        {
++            std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
++            MiniCdcl sat;
++            std::vector<std::vector<int> > soft;
++            auto lit = [&](const PropositionalProver::Literal& l) {
++                const int v = l.getProposition().getId();
++                while ((int)sat.val.size() <= v) sat.newVar();
++                return 2 * v + (l.isPositive() ? 0 : 1); };
++            for (auto i = original.get_first().begin(); i != original.get_first().end(); ++i)
++            {
++                std::vector<int> c; bool step = false;
++                for (auto j = (*i)->begin(); j != (*i)->end(); ++j)
++                {
++                    if (j->getAttribute().getType() == PropositionalProver::Attribute::step_next) c.push_back(lit(*j));
++                    else step = true;
++                }
++                if (step) soft.push_back(c); else sat.add(c);
++            }
++            int ev = lit(myLiteral);
++            if (gSatl == 3) ev ^= 1;
++            const bool possible = sat.solve(std::vector<int>(1, ev));
++            if (possible) sat.add(std::vector<int>(1, ev)); else { ++satl().litImpossible; sat.solve(std::vector<int>()); }
++            unsigned long dropped = 0;
++            for (size_t k = 0; k < soft.size(); ++k)
++            {
++                bool holds = false;
++                for (int l : soft[k]) if (sat.model[l >> 1] ^ (l & 1)) { holds = true; break; }
++                if (!holds)
++                {
++                    const int a = sat.newVar();
++                    std::vector<int> c(soft[k]); c.push_back(2 * a + 1); sat.add(c);
++                    std::vector<signed char> old = sat.model;
++                    holds = sat.solve(std::vector<int>(1, 2 * a));
++                    if (!holds) { sat.model = old; ++dropped; if (gSatl == 1) break; }
++                }
++                if (holds) sat.add(soft[k]);
++            }
++            satl().steps += soft.size(); satl().dropped += dropped; satl().calls += sat.calls;
++            satl().satSec += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
++            if (!dropped && possible && gSatl != 3) { ++satl().allSat; this->clear(); return false; }
++            if (gSatl >= 2)
++            {
++                std::vector<signed char> m(sat.model);
++                for (auto& x : m) if (x < 0) x = 0;
++                PropositionalProver::Clause::setSelection(PropositionalProver::Clause::selectModel);
++                m.resize(m.size() + 1, 0);
++                PropositionalProver::Clause::setModelById(m);
++                fresh.reset(new ClauseSet());
++                fresh->copyCurrentState(original);
++                for (auto i = original.get_first().begin(); i != original.get_first().end(); ++i)
++                {
++                    PropositionalProver::SortedLiteralList sl;
++                    for (auto j = (*i)->begin(); j != (*i)->end(); ++j) sl.push_back(*j);
++                    fresh->get_second().push_back(PropositionalProver::PClause(new PropositionalProver::Clause(sl, (*i)->getInfo())));
++                }
++                const unsigned long r0 = original.getInternalStatistics().getNumberOfResolvents();
++                fresh->saturate(myOptions);
++                satl().baseRes += original.getInternalStatistics().getNumberOfResolvents() - r0;
++                work = fresh.get();
++            }
++        }
++        ClauseSet& myClauseSet = *work;
+         // definitions
+         typedef typename ClauseSet::LiteralList LiteralList;
+ 
+@@ -203,6 +281,7 @@
+                 myClauseSet.push_back(tmpClause);
+             }
+             // recall: mode is loopSearch
++            const unsigned long itRes = myClauseSet.getInternalStatistics().getNumberOfResolvents();
+             if (myClauseSet.saturate(myOptions).first)
+             {
+                 myClauseSet.rollback();
+@@ -216,6 +295,54 @@
+             _Base newClauseList(myClauseSet.next_false_as_universal_begin(), myClauseSet.next_false_as_universal_end());
+             myClauseSet.rollback();
+             // 
++            if (getenv("TRP_CHK"))
++            {
++                // Independent check: look for a state s that satisfies the universal clauses, is in no
++                // P => next false found here, but whose triggered right-hand sides, the universal
++                // clauses and the added clauses are jointly unsatisfiable.
++                typedef PropositionalProver::Attribute At;
++                static unsigned long its=0, missed=0, unsound=0, redundant=0, found=0, undecided=0; ++its;
++                MiniCdcl A, B; std::vector<std::vector<int> > L, Rr;
++                auto V = [&](const PropositionalProver::Literal& l) { const int v = l.getProposition().getId(); while ((int)A.val.size() <= v) A.newVar(); while ((int)B.val.size() <= v) B.newVar(); return 2*v + (l.isPositive() ? 0 : 1); };
++                for (auto i = original.get_first().begin(); i != original.get_first().end(); ++i) for (auto j = (*i)->begin(); j != (*i)->end(); ++j) V(*j);
++                for (auto& u : newClauseList) for (auto j = u.getInternalRep()->begin(); j != u.getInternalRep()->end(); ++j) V(*j);
++                for (auto i = original.get_first().begin(); i != original.get_first().end(); ++i)
++                { std::vector<int> l, r; for (auto j = (*i)->begin(); j != (*i)->end(); ++j) (j->getAttribute().getType() == At::step_next ? r : l).push_back(V(*j));
++                  if (l.empty()) { A.add(r); B.add(r); } else { L.push_back(l); Rr.push_back(r); } }
++                for (auto i = this->internal_begin(); i != this->internal_end(); ++i) { std::vector<int> g(1, V(myLiteral)); for (auto j = i->begin(); j != i->end(); ++j) g.push_back(V(*j)); B.add(g); }
++                std::vector<int> sa, sb;
++                for (size_t i = 0; i < L.size(); ++i) { const int a = A.newVar(); sa.push_back(2*a); for (int l : L[i]) A.add({2*a+1, l^1}); const int b = B.newVar(); sb.push_back(2*b); std::vector<int> c(Rr[i]); c.push_back(2*b+1); B.add(c); }
++                std::vector<std::vector<int> > res;
++                for (auto& u : newClauseList) { ++found; std::vector<int> c; for (auto j = u.getInternalRep()->begin(); j != u.getInternalRep()->end(); ++j) c.push_back(V(*j)); res.push_back(c);
++                  std::vector<int> as; for (int l : c) as.push_back(l^1);
++                  if (!A.solve(as)) ++redundant;
++                  std::vector<int> bs; for (size_t i = 0; i < L.size(); ++i) { bool t = true; for (int l : L[i]) if (std::find(c.begin(), c.end(), l) == c.end()) { t = false; break; } if (t) bs.push_back(sb[i]); }
++                  if (B.solve(bs)) ++unsound; }
++                // exact soundness: no state in U and P has a successor satisfying the triggered
++                // right-hand sides, U and the added clauses
++                { MiniCdcl C; const int N = A.val.size(); for (int k = 0; k < 2*N; ++k) C.newVar();
++                  auto nx = [&](int l) { return l + 2*N; };
++                  for (auto i = original.get_first().begin(); i != original.get_first().end(); ++i)
++                  { std::vector<int> c, u; bool step = false; for (auto j = (*i)->begin(); j != (*i)->end(); ++j) { const int l = V(*j); if (j->getAttribute().getType() == At::step_next) { c.push_back(nx(l)); u.push_back(l); } else { c.push_back(l); step = true; } } C.add(c); if (!step) C.add(u); }
++                  for (auto i = this->internal_begin(); i != this->internal_end(); ++i) { std::vector<int> g(1, nx(V(myLiteral))); for (auto j = i->begin(); j != i->end(); ++j) g.push_back(nx(V(*j))); C.add(g); }
++                  static unsigned long wrong = 0; size_t ri = 0; for (auto& c : res) { std::vector<int> as; for (int l : c) as.push_back(l^1); if (C.solve(as)) { ++wrong; if (PropositionalProver::Clause::ourLog) { auto& L0 = *PropositionalProver::Clause::ourLog; std::vector<std::pair<unsigned long,int> > st(1, std::make_pair((unsigned long)newClauseList[ri].getInternalRep()->getId(), 0)); int lines = 0; while (!st.empty() && lines++ < 60) { auto q = st.back(); st.pop_back(); printf("%*s%lu: %s [%s]\n", 2*q.second, "", q.first, L0[q.first].first.c_str(), L0[q.first].second.c_str()); unsigned long a, b; if (sscanf(L0[q.first].second.c_str(), "%lu.%lu", &a, &b) == 2) { st.push_back({b, q.second+1}); st.push_back({a, q.second+1}); } } exit(0); } } ++ri; }
++                  printf("WRONG %lu ", wrong); }
++                for (auto& c : res) A.add(c);
++                int rounds = 0; bool miss = false;
++                while (A.solve(std::vector<int>()))
++                {
++                    if (++rounds > 20000) { ++undecided; break; }
++                    const std::vector<signed char> st = A.model; std::vector<int> bs; std::vector<char> trig(L.size());
++                    for (size_t i = 0; i < L.size(); ++i) { bool t = true; for (int l : L[i]) if (st[l>>1] ^ (l&1)) { t = false; break; } trig[i] = t; if (t) bs.push_back(sb[i]); }
++                    if (!B.solve(bs)) { miss = true; break; }
++                    const std::vector<signed char> nx = B.model; std::vector<int> c;
++                    for (size_t i = 0; i < L.size(); ++i) { bool h = false; for (int l : Rr[i]) if (nx[l>>1] ^ (l&1)) { h = true; break; } if (!h) c.push_back(sa[i]); }
++                    A.add(c);
++                }
++                if (miss) ++missed;
++                printf("CHK iterations %lu missed %lu unsound %lu undecided %lu found %lu contradictU %lu\n", its, missed, unsound, undecided, found, redundant);
++            }
++            if (getenv("TRP_DUMP")) { std::vector<std::string> v; for (auto& u : newClauseList) { std::vector<std::string> w; for (auto j = u.getInternalRep()->begin(); j != u.getInternalRep()->end(); ++j) w.push_back(std::string(j->isPositive()?"":"-")+j->getProposition().getName()); std::sort(w.begin(),w.end()); std::string t; for (auto& x : w) t += x + " "; v.push_back(t); } std::sort(v.begin(),v.end()); printf("ITER %lu %d\n", satl().searches, (int)v.size()); for (auto& t : v) printf("  %s\n", t.c_str()); }
+                                     TRACE(loopsearchModule, {
+                                             std::cerr << "Loop candidate: ";
+                                             for (typename _Base::const_iterator ixi = newClauseList.begin(); ixi != newClauseList.end(); ++ixi) 
+@@ -229,6 +356,7 @@
+             // 
+             if (newClauseList.size() == 0)
+             {
++                ++satl().emptyIter; satl().emptyIterRes += original.getInternalStatistics().getNumberOfResolvents() - itRes;
+                 // no loop
+                 this->clear();
+                 return false;
+--- /dev/null
++++ b/src/loop_search/minicdcl.h
+@@ -0,0 +1,26 @@
++// Small CDCL solver, experiment only. Variables 0..n-1, literal = 2v + (negative?1:0)
++#ifndef MINICDCL_H
++#define MINICDCL_H
++#include <vector>
++#include <algorithm>
++struct MiniCdcl {
++  typedef std::vector<int> Cl;
++  std::vector<Cl> cls; std::vector<std::vector<int> > watch; std::vector<signed char> val, phase, model; std::vector<int> level, reason, trail, lim; std::vector<double> act; std::vector<char> seen;
++  size_t qhead=0; double inc=1; bool ok=true; unsigned long calls=0, conflicts=0;
++  int newVar(){ int v=val.size(); val.push_back(-1); phase.push_back(0); level.push_back(0); reason.push_back(-1); act.push_back(0); seen.push_back(0); watch.resize(2*v+2); return v; }
++  int value(int l) const { return val[l>>1]<0?-1:(val[l>>1]^(l&1)); }
++  void enq(int l,int r){ val[l>>1]=!(l&1); level[l>>1]=lim.size(); reason[l>>1]=r; trail.push_back(l); }
++  void cancel(int d){ if((int)lim.size()<=d) return; while((int)trail.size()>lim[d]){ int l=trail.back(); trail.pop_back(); phase[l>>1]=val[l>>1]; val[l>>1]=-1; } lim.resize(d); qhead=trail.size(); }
++  bool add(Cl c){ if(!ok) return false; cancel(0); std::sort(c.begin(),c.end()); Cl d; for(size_t i=0;i<c.size();++i){ if(i+1<c.size() && c[i+1]==(c[i]^1) && !(c[i]&1)) return true; if(value(c[i])==1) return true; if(value(c[i])==0) continue; if(d.empty()||d.back()!=c[i]) d.push_back(c[i]); }
++    if(d.empty()) return ok=false; if(d.size()==1){ enq(d[0],-1); return ok=(prop()<0); } attach(d); return true; }
++  int attach(const Cl& d){ cls.push_back(d); watch[d[0]].push_back(cls.size()-1); watch[d[1]].push_back(cls.size()-1); return cls.size()-1; }
++  int prop(){ while(qhead<trail.size()){ int f=trail[qhead++]^1; std::vector<int>& w=watch[f]; size_t j=0; for(size_t i=0;i<w.size();++i){ int ci=w[i]; Cl& c=cls[ci]; if(c[0]==f) std::swap(c[0],c[1]); if(value(c[0])==1){ w[j++]=ci; continue; } bool mv=false; for(size_t k=2;k<c.size();++k) if(value(c[k])!=0){ std::swap(c[1],c[k]); watch[c[1]].push_back(ci); mv=true; break; } if(mv) continue; w[j++]=ci; if(value(c[0])==0){ for(++i;i<w.size();++i) w[j++]=w[i]; w.resize(j); return ci; } enq(c[0],ci); } w.resize(j); } return -1; }
++  void bump(int v){ if((act[v]+=inc)>1e100){ for(double& a:act) a*=1e-100; inc*=1e-100; } }
++  bool solve(const Cl& as){ ++calls; if(!ok) return false; cancel(0); for(;;){ int cf=prop(); if(cf>=0){ ++conflicts; if(lim.empty()) return ok=false;
++        Cl lr(1,0); int cnt=0,p=-1; size_t idx=trail.size(); int c=cf; std::vector<int> cl; do{ for(int q:cls[c]) if(q!=p && !seen[q>>1] && level[q>>1]>0){ seen[q>>1]=1; cl.push_back(q>>1); bump(q>>1); if(level[q>>1]==(int)lim.size()) ++cnt; else lr.push_back(q); } while(!seen[trail[--idx]>>1]); p=trail[idx]; c=reason[p>>1]; seen[p>>1]=0; --cnt; } while(cnt>0); lr[0]=p^1; for(int v:cl) seen[v]=0; inc*=1.05;
++        int bt=0; for(size_t i=1;i<lr.size();++i) if(level[lr[i]>>1]>bt){ bt=level[lr[i]>>1]; std::swap(lr[1],lr[i]); } cancel(bt); if(lr.size()==1) enq(lr[0],-1); else enq(lr[0],attach(lr)); continue; }
++      int d=-1; while(lim.size()<as.size()){ int a=as[lim.size()]; if(value(a)==1) lim.push_back(trail.size()); else if(value(a)==0){ cancel(0); return false; } else { d=a; break; } }
++      if(d<0){ int b=-1; for(size_t v=0;v<val.size();++v) if(val[v]<0 && (b<0||act[v]>act[b])) b=v; if(b<0){ model=val; cancel(0); return true; } d=2*b+(phase[b]?0:1); }
++      lim.push_back(trail.size()); enq(d,-1); } }
++};
++#endif
+--- a/src/misc/compound_container.h
++++ b/src/misc/compound_container.h
+@@ -256,7 +256,7 @@
+ 
+         // descendents of this type may wish to access to first and second
+         // directly. 
+-    protected:
++    public:
+         _First&
+         get_first()
+         {
+--- a/src/stl_tim/clause.cc
++++ b/src/stl_tim/clause.cc
+@@ -27,8 +27,10 @@
+ /**************************************************************/
+ #include "clause.h"
+ 
++#include <cstdlib>
+ namespace PropositionalProver
+ {
++    std::map<unsigned long, std::pair<std::string,std::string> >* Clause::ourLog = getenv("TRP_LOG") ? new std::map<unsigned long, std::pair<std::string,std::string> >() : 0;
+     clauseid_t Clause::id_unused = Clause::init_unused;
+     Clause::ClausePool Clause::ourPool(sizeof(Clause));
+     Clause::SelectionMode Clause::ourSelectionMode = Clause::selectNone;
+--- a/src/stl_tim/clause.h
++++ b/src/stl_tim/clause.h
+@@ -38,6 +38,7 @@
+ #include "config.h"
+ #include <boost/pool/pool.hpp>
+ #include "misc/assert.h"
++#include <map>
+ 
+ 
+ namespace PropositionalProver
+@@ -90,6 +91,7 @@
+             ourSelectionSeed = seed;
+         }
+ 
++        static void setModelById(const std::vector<signed char>& m) { ourModelCache = m; }
+         static SelectionMode
+         getSelectionMode()
+         {
+@@ -146,7 +148,9 @@
+           myId(get_unused_id()), myInfo(info), mySelected(-1)
+         {
+             computeSelection();
++            if (ourLog) { std::string t; for (const_iterator i = begin(); i != end(); ++i) t += std::string(i->getAttribute().getType()==Attribute::step_next ? "o" : i->getAttribute().getType()==Attribute::universal ? "u:" : i->getAttribute().getType()==Attribute::step_now ? "" : "i:") + (i->isPositive() ? "" : "-") + i->getProposition().getName() + (i - begin() == (int)getEligibleIndex() ? "* " : " "); (*ourLog)[myId] = std::make_pair(t, info); }
+         }
++        static std::map<unsigned long, std::pair<std::string,std::string> >* ourLog;
+ 
+         // (Re)computes the selected literal. Must be called after the
+         // literals of the clause are changed in place.
+--- a/src/stl_tim/stl_tim.h
++++ b/src/stl_tim/stl_tim.h
+@@ -107,6 +107,7 @@
+         {
+             myCurrentState = &clauseSet.get_first();
+         }
++        void copyCurrentState(const ClauseSet& c) { myCurrentState = c.myCurrentState; }
+         // Changes whenever an active clause is added or removed
+         unsigned long
+         getVersion() const { return get_first().getVersion(); }

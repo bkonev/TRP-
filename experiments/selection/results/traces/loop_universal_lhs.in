@@ -1,0 +1,8 @@
+and([
+  or([y, x, q, a, b, d]),
+  always(or([not a, not b])),
+  always(or([not a, next(not q), next(x)])),
+  always(or([not b, next(not x), next(y)])),
+  always(or([not d, next(not y)])),
+  always(or([sometime(q)]))
+]).

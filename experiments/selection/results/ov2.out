@@ -1,0 +1,5 @@
+26 formulas, identical output 26
+instructions packed/without: mean 1.0013  min 0.9997  max 1.0027
+cycles packed/without: mean 1.0145  min 0.9943  max 1.0314
+peak memory packed/without: mean 0.9997  min 0.9944  max 1.0028
+[('anzu/genbuf/genbuf_cl/spec_cl_10.negated.trp', 1.0, 79), ('schuppan/phltl/phltl_80_79.negated.trp', 0.996, 52), ('anzu/genbuf/genbuf/spec10.negated.trp', 1.003, 45), ('trp/N12y/47/pltl-12-0-47-3-0-200001.trp', 1.0, 23), ('trp/N12y/24/pltl-12-0-24-3-0-200003.trp', 1.0, 23), ('trp/N12y/58/pltl-12-0-58-3-0-200007.trp', 1.0, 23)]

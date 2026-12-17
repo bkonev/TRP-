@@ -1,0 +1,45 @@
+--- a/src/stl_tim/stl_tim.cc
++++ b/src/stl_tim/stl_tim.cc
+@@ -31,6 +31,7 @@
+ #include <unordered_set>
+ #include <sstream>
+ #include <vector>
++#include <cstdlib>
+ #include "misc/i2s.h"
+ #include "interrupthandler.h"
+ 
+@@ -332,7 +333,8 @@
+                 // 
+                 //
+                 //if (((!success) && (f.useFSR)) && (!(f.loopSearch&&((*p)->getLeadingLiteral().getAttribute() == step_now_attr))))
+-                if (((!success) && (f.useFSR)) && (!f.loopSearch))
++                static const bool fsrLoop = std::getenv("TRP_FSRLOOP") != 0;
++                if (((!success) && (f.useFSR)) && (fsrLoop || !f.loopSearch))
+                 {
+                     // SimplifyByFS
+                     //
+@@ -344,10 +346,11 @@
+                         // if in loop search,
+                         // do not allow resolutions in step_now part 
+                         // (goes into next loop candidate)
+-                        //if(f.loopSearch&&(tCi->getAttribute() == step_now_attr))
+-                        //{
+-                        //    break;
+-                        //}
++                        // in loop search, simplify next-state literals only
++                        if(f.loopSearch&&(tCi->getAttribute().getType() == Attribute::step_now))
++                        {
++                            break;
++                        }
+ std::string keptTmpStr;
+ TRACE(FSRModule, {
+         std::ostringstream ost;
+@@ -413,7 +416,7 @@
+                     }
+                 }
+ 
+-                if ((!success) && (f.useFSR) && (!f.loopSearch))
++                if ((!success) && (f.useFSR))
+                 {
+                     // FSR may have removed literals in place
+                     (*p)->computeSelection();

@@ -1,0 +1,25 @@
+Satisfiable
+Elapsed time 0.007s
+Number of generated resolvents: 249
+Number of generated universal resolvents: 186
+Number of forward subsumed clauses: 9
+Number of backward subsumed clauses: 1
+Number of individual subsumed clauses: 4
+Total number of subsumed clauses: 14
+Simplified by FSR: 0
+Number of successful applications of the sometime resolution: 0
+Number of nonredundand applications of the sometime resolution: 0
+Number of failed applications of the sometime resolution: 1
+Profile: initial-saturation-seconds 0.004
+Profile: loop-search-seconds 0.002
+Profile: loop-saturation-seconds 0.000
+Profile: rounds 1
+Profile: loop-searches 1
+Profile: successful-loop-searches 0
+Profile: loop-iterations 1
+Profile: max-loop-iterations 1
+Profile: loop-clauses 0
+Profile: max-loop-clauses 0
+Profile: loop-search-resolvents 0
+Profile: total-resolvents 249
+Profile: in-phase 0

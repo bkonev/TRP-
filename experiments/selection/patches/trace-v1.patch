@@ -1,0 +1,117 @@
+--- a/src/main.cc
++++ b/src/main.cc
+@@ -28,6 +28,7 @@
+ #include <iostream>
+ #include <iomanip>
+ #include <fstream>
++#include <cstdlib>
+ #include <set>
+ #include <unistd.h>
+ #include "adaptor/stl_tim_adaptor.h"
+@@ -129,6 +130,12 @@
+                 }
+                 PropositionalProver::Clause::setSelectionModel(trueNames);
+             }
++        }
++
++        if (const char* pre = std::getenv("TRP_PREORDER"))
++        {
++            std::ifstream in(pre); std::string n;
++            while (in >> n) { PropositionalProver::Proposition tmp(n); (void)tmp; }
+         }
+ 
+         TRPParser<Builder> parser(cmdOptions.getFileName(),
+--- a/src/stl_tim/clause.cc
++++ b/src/stl_tim/clause.cc
+@@ -26,6 +26,8 @@
+ /* ********************************************************** */
+ /**************************************************************/
+ #include "clause.h"
++#include <cstdlib>
++#include <fstream>
+ 
+ namespace PropositionalProver
+ {
+@@ -69,6 +71,25 @@
+                     mySelected = static_cast<int>(k);
+                     return;
+                 }
++            }
++            return;
++        }
++        static const char* layerFile = std::getenv("TRP_LAYER");
++        if (layerFile)
++        {
++            // prototype: select the largest negative literal among the
++            // non-interface atoms; clauses over interface atoms only are ordered
++            static std::set<std::string> iface; static bool loaded = false;
++            static std::vector<signed char> cache;
++            if (!loaded) { std::ifstream in(layerFile); std::string n; while (in >> n) iface.insert(n); loaded = true; }
++            for (size_type k = 0; k < this->size(); ++k)
++            {
++                const Literal& l = (*this)[k];
++                if (hasNext && l.getAttribute().getType() != Attribute::step_next) continue;
++                const size_t id = l.getProposition().getId();
++                if (cache.size() <= id) cache.resize(id + 1, -1);
++                if (cache[id] < 0) cache[id] = iface.count(l.getProposition().getName()) ? 1 : 0;
++                if (!cache[id] && l.isNegative()) { mySelected = static_cast<int>(k); return; }
+             }
+             return;
+         }
+--- a/src/stl_tim/stl_tim.cc
++++ b/src/stl_tim/stl_tim.cc
+@@ -31,6 +31,7 @@
+ #include <unordered_set>
+ #include <sstream>
+ #include <vector>
++#include <cstdlib>
+ #include "misc/i2s.h"
+ #include "interrupthandler.h"
+ 
+@@ -82,6 +83,13 @@
+         Passive& passive = get_second();
+ 
+         bool anythingNew = false;
++        struct LS { // scratch instrumentation
++            bool on; size_t base, fresh, gen, bigger, kept, activated, empties, genNext, fsA, inner; Active& a;
++            LS(bool o, Active& act, Passive& p): on(o),base(0),fresh(p.size()),gen(0),bigger(0),kept(0),activated(0),empties(0),genNext(0),fsA(0),inner(0),a(act)
++            { if(on) for(Active::const_iterator i=a.begin(); i!=a.end(); ++i) { ++base; if (std::getenv("LSDUMP")) { std::cerr<<"BASE"; (*i)->dump(std::cerr); std::cerr<<std::endl; } } }
++            ~LS(){ if(!on) return; size_t fin=0, en=0; for(Active::const_iterator i=a.begin(); i!=a.end(); ++i){ ++fin; if((*i)->size() && (*i)->getLeadingLiteral().getAttribute().getType()==Attribute::step_now) ++en; }
++              std::cerr<<"LS base "<<base<<" fresh "<<fresh<<" gen "<<gen<<" bigger "<<bigger<<" kept "<<kept<<" activated "<<activated<<" final "<<fin<<" emptynext "<<en<<" gennext "<<genNext<<" genempty "<<fsA<<std::endl; }
++        } ls(f.loopSearch, active, passive);
+ 
+         while (passive.size())
+         {
+@@ -141,12 +149,24 @@
+ #endif // DEBUG
+             // adding to active..
+             active.push_back(current);
++            ++ls.activated;
+             //std::cerr << "going further" << std::endl;
+             //        active.dump(std::cerr);
+             // generating of new clauses...
+             // returns a pointer on a list of generated clauses
+             std::list<PClause> newlist;
+             active.resolve(current, newlist);
++            if (ls.on) {
++                const Proposition on = current->getEligibleLiteral().getProposition();
++                for (std::list<PClause>::const_iterator q=newlist.begin(); q!=newlist.end(); ++q) {
++                    ++ls.gen; bool big=false, hasN=false;
++                    for (Clause::const_iterator l=(*q)->begin(); l!=(*q)->end(); ++l)
++                        if (l->getAttribute().getType()==Attribute::step_next) { ++ls.genNext; hasN=true; if (on < l->getProposition()) big=true; }
++                    if (big) ++ls.bigger;
++                    if (!hasN) ++ls.fsA;
++                    if (std::getenv("LSDUMP")) { std::cerr<<"GEN"; (*q)->dump(std::cerr); std::cerr<<std::endl; }
++                }
++            }
+ 
+             bool hasEmptyClause = false;
+             for (std::list<PClause>::const_iterator it = newlist.begin();
+@@ -418,6 +438,7 @@
+                     // FSR may have removed literals in place
+                     (*p)->computeSelection();
+                 }
++                ++ls.kept;
+                 passive.push_back(*p); // still, we do not want to loos
+                                        // the generated clauses (might
+                                        // be useful)

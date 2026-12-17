@@ -1,0 +1,45 @@
+260 problems Counter({'forobots': 40, 'rozier/counter': 40, 'rozier/formulas': 40, 'trp': 40, 'alaska/lift': 33, 'acacia': 32, 'anzu/amba': 15, 'schuppan': 10, 'anzu/genbuf': 6, 'alaska/szymanski': 4})
+
+acacia n=32
+  none     main    5207 loop    28805 | reacts with start   2748 | derived-derived  11% of gen ( 11% of them kept) | deleted at birth  33% | kept   19323 useful  17% | repeated inf.  27% | nf gen   1486 final    731 | missed fwd 0/9603 shortenable  45%
+  largest  main    4311 loop    12437 | reacts with start    664 | derived-derived  10% of gen ( 30% of them kept) | deleted at birth  35% | kept    8135 useful  46% | repeated inf.  33% | nf gen   1181 final    764 | missed fwd 16/7099 shortenable  37%
+
+alaska/lift n=33
+  none     main  194471 loop    74980 | reacts with start   2960 | derived-derived   1% of gen ( 34% of them kept) | deleted at birth  65% | kept   26313 useful  44% | repeated inf.  74% | nf gen  36399 final   7974 | missed fwd 24/26313 shortenable  30%
+  largest  main   49111 loop   173331 | reacts with start   2638 | derived-derived   7% of gen ( 21% of them kept) | deleted at birth  69% | kept   53834 useful  29% | repeated inf.  80% | nf gen  21787 final   5904 | missed fwd 1900/34252 shortenable  40%
+
+alaska/szymanski n=4
+  none     main    1194 loop    11011 | reacts with start   4886 | derived-derived   3% of gen (100% of them kept) | deleted at birth  24% | kept    8320 useful  55% | repeated inf.  92% | nf gen   2548 final   2214 | missed fwd 0/8320 shortenable  11%
+  largest  main     949 loop    12338 | reacts with start   2258 | derived-derived   2% of gen (100% of them kept) | deleted at birth  17% | kept   10238 useful  76% | repeated inf.  91% | nf gen   3156 final   2330 | missed fwd 0/10238 shortenable  15%
+
+anzu/amba n=15
+  none     main   26942 loop       48 | reacts with start     24 | derived-derived   0% of gen (  0% of them kept) | deleted at birth  17% | kept      40 useful  40% | repeated inf.   0% | nf gen      8 final      8 | missed fwd 0/40 shortenable  20%
+  largest  main   25542 loop    15826 | reacts with start     31 | derived-derived  17% of gen (  0% of them kept) | deleted at birth  65% | kept    5487 useful   0% | repeated inf.   0% | nf gen      8 final      8 | missed fwd 0/2726 shortenable  99%
+
+anzu/genbuf n=6
+  none     main   10915 loop    35623 | reacts with start   1224 | derived-derived   6% of gen (  5% of them kept) | deleted at birth  45% | kept   19707 useful   2% | repeated inf.  23% | nf gen    289 final    106 | missed fwd 3/1275 shortenable  53%
+  largest  main    9603 loop    67224 | reacts with start     77 | derived-derived  57% of gen (  0% of them kept) | deleted at birth  78% | kept   14691 useful   3% | repeated inf.   6% | nf gen    801 final     99 | missed fwd 72/3172 shortenable  22%
+
+forobots n=40
+  none     main   25177 loop    43100 | reacts with start   2905 | derived-derived   8% of gen ( 62% of them kept) | deleted at birth  45% | kept   23914 useful  76% | repeated inf.  72% | nf gen   2860 final   2707 | missed fwd 0/23914 shortenable  36%
+  largest  main   20290 loop   184521 | reacts with start   2926 | derived-derived   5% of gen ( 58% of them kept) | deleted at birth  46% | kept  100257 useful  38% | repeated inf.  67% | nf gen   3945 final   2927 | missed fwd 41/98310 shortenable  67%
+
+rozier/counter n=40
+  none     main   16431 loop   112932 | reacts with start   4867 | derived-derived  18% of gen ( 15% of them kept) | deleted at birth  59% | kept   46119 useful  60% | repeated inf.  44% | nf gen  35653 final   3668 | missed fwd 0/39754 shortenable  79%
+  largest  main   22351 loop   252309 | reacts with start  12104 | derived-derived  31% of gen ( 13% of them kept) | deleted at birth  75% | kept   64235 useful  33% | repeated inf.  29% | nf gen  35283 final   3668 | missed fwd 5092/36372 shortenable  48%
+
+rozier/formulas n=40
+  none     main   24926 loop    61015 | reacts with start   4676 | derived-derived   9% of gen ( 22% of them kept) | deleted at birth  58% | kept   25873 useful  23% | repeated inf.  51% | nf gen   5516 final   2293 | missed fwd 307/24077 shortenable  28%
+  largest  main   73668 loop   328495 | reacts with start   8910 | derived-derived  17% of gen ( 12% of them kept) | deleted at birth  62% | kept  125103 useful  11% | repeated inf.  40% | nf gen  11633 final   3005 | missed fwd 962/66745 shortenable  23%
+
+schuppan n=10
+  none     main    7083 loop     6546 | reacts with start    552 | derived-derived  20% of gen ( 23% of them kept) | deleted at birth  55% | kept    2929 useful  61% | repeated inf.  44% | nf gen    564 final    393 | missed fwd 57/2929 shortenable  20%
+  largest  main    2637 loop     9177 | reacts with start   1236 | derived-derived   8% of gen ( 42% of them kept) | deleted at birth  49% | kept    4698 useful  49% | repeated inf.  39% | nf gen    840 final    398 | missed fwd 35/4698 shortenable  24%
+
+trp n=40
+  none     main   25787 loop     5885 | reacts with start    500 | derived-derived   1% of gen ( 86% of them kept) | deleted at birth  35% | kept    3820 useful  85% | repeated inf.  59% | nf gen    571 final    566 | missed fwd 0/3820 shortenable  16%
+  largest  main   12756 loop    31276 | reacts with start    742 | derived-derived   4% of gen ( 38% of them kept) | deleted at birth  36% | kept   20127 useful  49% | repeated inf.  52% | nf gen    850 final    573 | missed fwd 4/20127 shortenable  35%
+
+ALL n=260
+  none     main  338133 loop   379945 | reacts with start  25342 | derived-derived  10% of gen ( 21% of them kept) | deleted at birth  54% | kept  176358 useful  44% | repeated inf.  52% | nf gen  85894 final  20660 | missed fwd 391/140045 shortenable  44%
+  largest  main  221218 loop  1086934 | reacts with start  31586 | derived-derived  18% of gen ( 13% of them kept) | deleted at birth  63% | kept  406805 useful  28% | repeated inf.  47% | nf gen  79484 final  19676 | missed fwd 8122/283739 shortenable  45%
