@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 
+# An in-source build would overwrite the Makefile.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR "Build in a separate directory: run \"make\", or \"cmake -S . -B build/release\".")
+endif()
+
 project(TRPXX LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -32,27 +37,6 @@ if(NOT TRP_PROGNAME)
   set(TRP_PROGNAME "trp++")
 endif()
 
-# Convenience top-level targets to mimic legacy "make <flavor>" usage.
-set(TRP_BUILD_ROOT "${CMAKE_SOURCE_DIR}/build")
-
-add_custom_target(release
-  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/release -G ${CMAKE_GENERATOR} -DCMAKE_BUILD_TYPE=Release
-  COMMAND ${CMAKE_COMMAND} --build ${TRP_BUILD_ROOT}/release
-  COMMENT "Configure and build Release"
-)
-
-add_custom_target(debug
-  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/debug -G ${CMAKE_GENERATOR} -DCMAKE_BUILD_TYPE=Debug
-  COMMAND ${CMAKE_COMMAND} --build ${TRP_BUILD_ROOT}/debug
-  COMMENT "Configure and build Debug"
-)
-
-add_custom_target(profile
-  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${TRP_BUILD_ROOT}/profile -G ${CMAKE_GENERATOR} -DCMAKE_BUILD_TYPE=Profile
-  COMMAND ${CMAKE_COMMAND} --build ${TRP_BUILD_ROOT}/profile
-  COMMENT "Configure and build Profile"
-)
-
 file(READ "${CMAKE_SOURCE_DIR}/VERSION" _VERSION_CONTENT)
 string(REGEX MATCH "VERSION=([^\n\r]+)" _VERSION_MATCH "${_VERSION_CONTENT}")
 set(TRP_VERSION "${CMAKE_MATCH_1}")
@@ -60,7 +44,7 @@ if(NOT TRP_VERSION)
   set(TRP_VERSION "v0.0.0")
 endif()
 
-# Default build type for single-config generators (e.g., Ninja)
+# Default build type for single-config generators (e.g., make)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
@@ -170,14 +154,13 @@ set_source_files_properties(
   PROPERTIES COMPILE_OPTIONS "-Wno-writable-strings;-Wno-unused-function"
 )
 
+# A program of its own for each build type: with a shared one, switching back
+# to a build that is up to date would leave the other one in place.
 set_target_properties(trp PROPERTIES
   OUTPUT_NAME "${TRP_PROGNAME}"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin"
-  RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin"
-  RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/bin"
-  RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_SOURCE_DIR}/bin"
-  RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_SOURCE_DIR}/bin"
-  RUNTIME_OUTPUT_DIRECTORY_PROFILE "${CMAKE_SOURCE_DIR}/bin"
+  RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/bin/debug"
+  RUNTIME_OUTPUT_DIRECTORY_PROFILE "${CMAKE_SOURCE_DIR}/bin/profile"
 )
 
 target_include_directories(trp PRIVATE

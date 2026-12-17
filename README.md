@@ -9,7 +9,7 @@ the prover's input format with the clausifier in [`Clausifier/`](Clausifier/READ
 
 Required tools:
 - `cmake` (3.16+)
-- `ninja`, or any other build tool CMake supports (e.g. `make`)
+- `make`
 - `bison` (2.3 or later; both the 2.3 shipped with macOS and 3.x work)
 - `flex`
 - `gengetopt`
@@ -17,39 +17,33 @@ Required tools:
   config packages first and fall back to the built-in FindBoost module.
 - C/C++ compiler (AppleClang, GCC, or Clang) supporting `-std=c++23` (GCC 11+)
 
-On Rocky Linux / RHEL 9 (`ninja-build` is in the CRB repository and
-`gengetopt` in EPEL):
+On Rocky Linux / RHEL 9 (`gengetopt` is in EPEL):
 ```sh
-sudo dnf install gcc-c++ cmake ninja-build bison flex gengetopt boost-devel
+sudo dnf install gcc-c++ cmake make bison flex gengetopt boost-devel
 ```
 
-To build with `make` instead of Ninja, leave out `-G Ninja` below.
+## Build
 
-## Build (CMake + Ninja)
-
-Configure once:
 ```sh
-cmake -S . -B build -G Ninja
+make            # or: make release
+make debug
+make profile
 ```
 
-Build Release:
+| Command | Program | Build |
+|---|---|---|
+| `make release` | `bin/trp++` | optimised; the one to use |
+| `make debug` | `bin/debug/trp++` | with assertions, not optimised |
+| `make profile` | `bin/profile/trp++` | optimised, with `gprof` instrumentation |
+
+Intermediate files go to `build/release`, `build/debug` and `build/profile`;
+`make clean` removes them. Compilation uses all processor cores; use
+`make JOBS=4` to limit it.
+
+The [`Makefile`](Makefile) only calls CMake, which can also be run directly:
 ```sh
-cmake --build build --target release
-```
-
-Build Debug:
-```sh
-cmake --build build --target debug
-```
-
-Build Profile:
-```sh
-cmake --build build --target profile
-```
-
-The binary is written to:
-```
-bin
+cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release
 ```
 
 ## Notes
@@ -65,12 +59,12 @@ bin
 
 If you need an extra include directory (legacy build used `/users/loco/konev/include`), configure with:
 ```sh
-cmake -S . -B build -G Ninja -DTRP_EXTRA_INCLUDE_DIR=/path/to/include
+make CMAKE_FLAGS=-DTRP_EXTRA_INCLUDE_DIR=/path/to/include
 ```
 
 On macOS, you can optionally point CMake at a specific SDK:
 ```sh
-cmake -S . -B build -G Ninja -DTRP_OSX_SYSROOT=/path/to/MacOSX.sdk
+make CMAKE_FLAGS=-DTRP_OSX_SYSROOT=/path/to/MacOSX.sdk
 ```
 
 If you leave `TRP_OSX_SYSROOT` empty on macOS, CMake will auto-detect the SDK

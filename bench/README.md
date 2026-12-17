@@ -16,7 +16,7 @@ Extract them into one directory, e.g. `~/atva11/benchmarks/<family>/...`.
 
 ## Running
 
-Build TRP++ (CMake, Release) and the clausifier (`Clausifier/mine/buildb.sh`),
+Build TRP++ (`make`) and the clausifier (`Clausifier/mine/buildb.sh`),
 then:
 
 ```sh

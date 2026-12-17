@@ -30,5 +30,5 @@ This will:
 - If the binary is missing, build it first:
 
 ```sh
-cmake --build build --target release
+make
 ```
