@@ -36,3 +36,34 @@ false), `TRP_CHK=1` (check every loop-search iteration), `TRP_DUMP`.
 - `scripts/prototypes/`: the scripts that generated the patches, and `minicdcl.h`.
 - `results/`: raw results (gzipped CSV), `truth.csv.gz` holds the known answers.
 - `research/`: the two literature reports and the notes behind them.
+
+## Final experiment (17 December 2026) and the decision
+
+Question: does selection help on problems that need loop search and take long?
+From the 1,006 formulas that ordered resolution did not solve in 12 s, those
+that timed out at 20 s and spent over half the time in loop search qualified
+(552). 48 were drawn at random across six families before any long run. Each
+was run for up to 3,600 s with ordered resolution and with `--select=largest`
+(build `b6daf6f`, lxfarm01, 02, 04 and 05, six runs per machine).
+
+| | All 48 | Ordered took over 600 s, or failed (27) |
+|---|---|---|
+| Both solved | 14 | 2 |
+| Only ordered solved | 16 | 7 |
+| Only `largest` solved | 0 | 0 |
+| Neither solved | 18 | 18 |
+
+No answers disagreed. Where both solved, `largest` was faster on 4 of 14, most
+clearly on `schuppan/O2formula/O2formula8` (197 s against 819 s) and
+`anzu/genbuf/genbuf/spec7` (1.3 s against 53 s). On the full set at 10 s it
+also solved more of the alaska family (127 against 79) but 294 fewer formulas
+overall. `smallest`, `random` and `model` were not part of this last run; they
+had already done no better than `largest` overall, or needed an assignment
+nobody knows how to choose.
+
+Decision: remove selection from `main`. To bring it back, start from this
+branch, or from commit `b6daf6f`.
+
+Files: `results/long_runs.txt` (one line per problem), `long_runs.csv.gz` (with
+loop-search profiles), `long_jobs.txt`, `long_pilot.csv.gz`; scripts `cand.py`,
+`hard.py`, `pick.py`, `sumB.py` in `scripts/benchmarks/`.

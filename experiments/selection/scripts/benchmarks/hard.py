@@ -16,7 +16,7 @@ def run(j):
     elif mode!='none': a+=['--select='+mode]
     with open(tmp,'w') as f:
         q=subprocess.Popen(['nice','-n','5']+a+[B+'/snf/'+p[:-4]+'.snf'],stdout=f,stderr=subprocess.DEVNULL,
-            preexec_fn=lambda:__import__('resource').setrlimit(__import__('resource').RLIMIT_AS,(6<<30,6<<30)))
+            preexec_fn=lambda:__import__('resource').setrlimit(__import__('resource').RLIMIT_AS,(2<<30,2<<30)))
         k=threading.Timer(int(lim)+120,q.kill); k.start(); _,st,ru=os.wait4(q.pid,0); k.cancel(); q.returncode=0
     t=open(tmp).read(); os.unlink(tmp); d=dict(re.findall(r'^Profile: (\S+) (\S+)',t,re.M))
     ans=(t.splitlines() or ['ERR'])[0].strip()+('' if st==0 else ' st%d'%st)
