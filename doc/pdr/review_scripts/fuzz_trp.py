@@ -52,7 +52,7 @@ def main():
     rng = random.Random(seed)
     configs = {'DFS': [], 'BFS': ['-s', 'BFS'], 'FSR': ['--FSR'], 'BFS+FSR': ['-s', 'BFS', '--FSR'], 'pretest': ['--pretest']}
     if os.environ.get('FUZZ_CONFIGS'):
-        # e.g. FUZZ_CONFIGS='{"largest": ["--select=largest"]}'
+        # e.g. FUZZ_CONFIGS='{"BFS": ["-s", "BFS"]}'
         configs = json.loads(os.environ['FUZZ_CONFIGS'])
     stats = {k: {'agree': 0, 'wrongSAT': 0, 'wrongUNSAT': 0, 'other': 0} for k in configs}
     truth_counts = {True: 0, False: 0}

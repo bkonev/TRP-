@@ -30,8 +30,6 @@
 #include <iostream>
 #include <algorithm>
 #include <vector>
-#include <set>
-#include <string>
 #include "literal.h"
 #include "literallist.h"
 #include "symbol.h"
@@ -45,83 +43,10 @@ namespace PropositionalProver
     typedef std::vector< Literal > ClauseBase;
     class Clause: public ClauseBase
     {
-    public:
-        // Literal selection (ordered resolution with selection).
-        //
-        // A clause resolves on its eligible literal: the selected
-        // literal if there is one, otherwise its maximal (first)
-        // literal. Candidates for selection are the negative literals
-        // of the clause, except that in a step clause with next-state
-        // literals only negative next-state literals are candidates
-        // (selecting a current-state literal of a step clause breaks
-        // completeness). The choice depends only on the propositions
-        // and signs of the candidates, never on their attributes, so a
-        // universal clause gets the same selection as its loop-search
-        // copy (true => next C). The mode is set once, before the
-        // input is read, and never changes: loop search reuses clause
-        // sets saturated in the main loop.
-        enum SelectionMode
-        {
-            selectNone,     // resolve on maximal literals only
-            selectLargest,  // the largest candidate
-            selectSmallest, // the smallest candidate
-            selectRandom,   // a pseudo-random candidate (for testing)
-            selectModel     // semantic: the largest literal true in a
-                            // fixed assignment (see setSelectionModel)
-        };
-
-        // The assignment for selectModel: the propositions true in it,
-        // by name; every other proposition is false. A literal is a
-        // candidate iff it is true in the assignment (and, in a step
-        // clause with next-state literals, is a next-state literal).
-        // This is negative selection after renaming every true
-        // proposition p to not p', so it is complete.
-        static void
-        setSelectionModel(const std::set<std::string>& trueNames)
-        {
-            ourModelTrue = trueNames;
-            ourModelCache.clear();
-        }
-
-        static void
-        setSelection(SelectionMode mode, unsigned long seed = 0)
-        {
-            ourSelectionMode = mode;
-            ourSelectionSeed = seed;
-        }
-
-        static SelectionMode
-        getSelectionMode()
-        {
-            return ourSelectionMode;
-        }
-
     private:
-        static SelectionMode ourSelectionMode;
-        static unsigned long ourSelectionSeed;
-        static std::set<std::string> ourModelTrue;
-        static std::vector<signed char> ourModelCache; // by proposition id
-
-        static bool
-        isTrueInModel(const Literal& l)
-        {
-            const symid_t id = l.getProposition().getId();
-            if (ourModelCache.size() <= id)
-            {
-                ourModelCache.resize(id + 1, -1);
-            }
-            if (ourModelCache[id] < 0)
-            {
-                ourModelCache[id] =
-                    ourModelTrue.count(l.getProposition().getName()) ? 1 : 0;
-            }
-            return l.getSign() == (ourModelCache[id] == 1);
-        }
-
         // some other info to add
         clauseid_t myId;
         std::string myInfo; //
-        int mySelected; // index of the selected literal, or -1
         static clauseid_t id_unused;            // First currently not used id  
         static const clauseid_t id_none = 0;    // Non-existent symbol    
         static const clauseid_t init_unused = 1;// First not used id on startup 
@@ -143,35 +68,8 @@ namespace PropositionalProver
         Clause(const SortedLiteralList& sortedLiteralList, 
                 const std::string& info=std::string(""))
         : ClauseBase(sortedLiteralList.begin(),sortedLiteralList.end()), 
-          myId(get_unused_id()), myInfo(info), mySelected(-1)
-        {
-            computeSelection();
-        }
-
-        // (Re)computes the selected literal. Must be called after the
-        // literals of the clause are changed in place.
-        void
-        computeSelection();
-
-        // The literal this clause resolves on (see SelectionMode).
-        const Literal&
-        getEligibleLiteral() const
-        {
-            return (mySelected >= 0) ? (*this)[mySelected] : front();
-        }
-
-        // Position of the eligible literal
-        size_type
-        getEligibleIndex() const
-        {
-            return (mySelected >= 0) ? static_cast<size_type>(mySelected) : 0;
-        }
-
-        bool
-        hasSelection() const
-        {
-            return mySelected >= 0;
-        }
+          myId(get_unused_id()), myInfo(info) 
+        { }
 
         //needed for effective select
         int 

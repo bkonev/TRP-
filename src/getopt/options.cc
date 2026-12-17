@@ -92,21 +92,6 @@ TRPPPOptions::TRPPPOptions(int argc, char** argv)
 
     myProfile = args_info.profile_flag;
 
-    mySelection = args_info.select_given ? args_info.select_arg : "none";
-    if (mySelection != "none" && mySelection != "largest" &&
-            mySelection != "smallest" && mySelection != "random" &&
-            mySelection != "model")
-    {
-        reportFailure(std::string("Illegal value for the \"select\" option: ") + mySelection);
-    }
-    mySelectionSeed = args_info.select_seed_given ?
-        static_cast<unsigned long>(args_info.select_seed_arg) : 0;
-    mySelectionModelFile = args_info.select_model_given ? args_info.select_model_arg : "";
-    if ((mySelection == "model") != (mySelectionModelFile != ""))
-    {
-        reportFailure("--select=model and --select-model must be given together\n");
-    }
-
     myTimeLimit = 0;
     if(args_info.time_limit_given)
     {

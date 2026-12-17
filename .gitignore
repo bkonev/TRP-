@@ -42,5 +42,4 @@ tests/snapshot-*.jsonl
 /Clausifier/mine/tests/*.in
 
 # Benchmark helpers
-/bench/mss_helper
 __pycache__/

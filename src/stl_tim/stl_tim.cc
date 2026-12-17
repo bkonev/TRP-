@@ -429,11 +429,6 @@ TRACE(FSRModule, {
                     }
                 }
 
-                if ((!success) && (f.useFSR) && (!f.loopSearch))
-                {
-                    // FSR may have removed literals in place
-                    (*p)->computeSelection();
-                }
                 passive.push_back(*p); // still, we do not want to loos
                                        // the generated clauses (might
                                        // be useful)

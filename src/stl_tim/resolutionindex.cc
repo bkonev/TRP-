@@ -32,14 +32,14 @@ namespace PropositionalProver
     void 
     ResolutionIndex::insert(const PClause& __x)
     {
-        index[__x->getEligibleLiteral()].push_back(__x);
+        index[__x->getLeadingLiteral()].push_back(__x);
     }
 
     ResolutionIndex::size_type
     ResolutionIndex::remove(const PClause& __x)
     {
         index_t::iterator pos = 
-            index.find((__x)->getEligibleLiteral());
+            index.find((__x)->getLeadingLiteral());
         if (pos == index.end())
         {
             return noPosition;
@@ -65,7 +65,7 @@ namespace PropositionalProver
     void
     ResolutionIndex::restore(const PClause& __x, size_type position)
     {
-        IndexCarier& list = index[__x->getEligibleLiteral()];
+        IndexCarier& list = index[__x->getLeadingLiteral()];
         Assert(position <= list.size(), "ResolutionIndex: wrong position");
         list.insert(list.begin() + position, __x);
     }

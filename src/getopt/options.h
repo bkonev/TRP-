@@ -94,16 +94,6 @@ public:
     bool
     isProfile() const { return myProfile; }
 
-    // literal selection: "none", "largest", "smallest" or "random"
-    const std::string&
-    getSelection() const { return mySelection; }
-
-    unsigned long
-    getSelectionSeed() const { return mySelectionSeed; }
-
-    const std::string&
-    getSelectionModelFile() const { return mySelectionModelFile; }
-
     // seconds; 0 means no limit
     unsigned int
     getTimeLimit() const { return myTimeLimit; }
@@ -138,15 +128,6 @@ private:
 
     bool
     myProfile;
-
-    std::string
-    mySelection;
-
-    unsigned long
-    mySelectionSeed;
-
-    std::string
-    mySelectionModelFile;
 
     unsigned int
     myTimeLimit;
