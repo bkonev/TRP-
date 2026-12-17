@@ -130,6 +130,10 @@ Stages are ordered so that each one is useful on its own, and each has a go/no-g
 2. Goal and source ordering only: which eventuality to search first, and reuse of the last loop for the same ℓ when its Entry check passes. This needs no change to inference or proof format.
 
 ### Stage 4 — bounded PDR loop oracle (Route B, the main prototype)
+
+> **Update, 17 December 2026: Stage 4 now has a different design.** PDR is to become part of TRP++'s own loop search, not an external oracle. Frames over-approximate the breadth-first levels of loop search. They are built from cores of step clauses and kept from one search to the next. Sources are the states that wait for the eventuality literal ℓ and do not satisfy it. A loop found from source cube A is concluded with the single universal clause ¬w_ℓ ∨ ℓ ∨ ¬A, which implies TRP++'s present pair of conclusions.
+>
+> This design gives up the CNF certificates of the plan below, and with them the exponential separation, so that every conclusion stays an ordinary TRP++ loop. Section 6 of `TRP_PDR_hybrid_proofs.tex` proves it sound, complete and terminating. The brute-force check is `review_scripts/goal_directed/relev_bf.py`. The plan below is kept for reference.
 1. **Local IC3** for (J_s, T_V, ¬ℓ), returning SAFE(K), UNSAFE(path) or UNKNOWN(budget):
    - frames as clause sets;
    - relative induction under assumptions;

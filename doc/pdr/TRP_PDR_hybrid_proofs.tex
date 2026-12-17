@@ -60,6 +60,14 @@ missing-goal region $H_\ell$, and (iii) soundness, completeness and termination
 of the hybrid. The proof requires two changes to the present \trp{} control loop
 (\textbf{F1}, \textbf{F2}). One of them, \textbf{F2}, is not cosmetic: without it,
 the current \trp{} answers \SAT{} on an unsatisfiable input (\cref{sec:f2}).
+
+The supplement also covers the left-hand-side check that loop search now uses
+(\cref{sec:lhs}), and a goal-directed replacement for loop search
+(\cref{sec:goal}). Only states that wait for an eventuality and do not satisfy its
+literal need to be examined. A single universal clause can replace the pair of
+loop conclusions; it guarantees progress for every loop found from such a state. Frames built from cores stay valid while
+the database grows. With this search in place of breadth-first loop search, the
+hybrid remains sound, complete and terminating.
 \end{abstract}
 
 \tableofcontents
@@ -82,6 +90,16 @@ Proved under fix \textbf{F1} (a semantic stopping test). For the present syntact
 Proved (\cref{thm:hybrid}) under fix \textbf{F2} (archive-based ``something new''). \emph{False} for the current code (\cref{sec:f2}).\\
 Termination of the hybrid &
 Proved (\cref{thm:hybrid}), with at most $|\mathbb U_n|+1$ rounds.\\
+Left-hand-side check in loop search &
+Proved (\cref{lem:lhs}): loop search computes the same regions with it.\\
+Only relevant states matter &
+Proved (\cref{thm:relevance}), in both directions at a saturated database.\\
+Single loop conclusion $\neg w_\ell\lor\ell\lor\neg a$ &
+Sound, implies the pair, and makes progress whenever $a$ contains a relevant state (\cref{lem:single,lem:pair,thm:goal}).\\
+Frames from cores; kept between searches &
+Proved (\cref{lem:frames,lem:frameops,lem:fixpoint,thm:framesearch}).\\
+Hybrid with goal-directed loop search &
+Sound, complete and terminating (\cref{thm:goal}). Speed: not yet measured.\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -145,7 +163,7 @@ $\now(a)\subseteq\now(b)$ and $\nxt(a)\subseteq\nxt(b)$);
 \item $a$ is universal and $b$ initial with $a\subseteq b$;
 \item $a$ is universal and $b$ a step with $a\subseteq\nxt(b)$ or $a\subseteq\now(b)$.
 \end{itemize}
-Write $a\subs^*N$ if $a\subs b$ for some $b\in N$.
+Write $a\subs^*N$ if $b\subs a$ for some $b\in N$, i.e.\ $a$ is subsumed by a clause of $N$.
 \end{definition}
 
 \noindent These cases are exactly those of \texttt{implementationDependentSubsumes} in \texttt{infer.cc}. They include the case its comments call ``the ugliest'', a universal clause subsuming a step clause through either part.
@@ -550,6 +568,80 @@ property to $C'$. Avoid is immediate.
 This corollary does not need F1, and it does not need $A$ to have any particular
 origin. So \cref{thm:bfs} holds for databases containing arbitrary oracle clauses.
 
+\subsection{The left-hand-side check}
+\label{sec:lhs}
+
+Since commits \texttt{711892a} and \texttt{58f9d28}, loop search discards
+clauses that cannot be active in any state of $W_A$. Call a clause $c$ of
+loop mode (a step, or a loop candidate) \emph{dead} if $D\subseteq\now(c)$ for
+some universal clause $D$ of $A$. The code tests this against the subsumption
+index of the main clause set (\texttt{universalSubsumesStepNow}). It
+\begin{enumerate}[label=(\alph*)]
+\item leaves out of $F$ every step $c$ of $A$ that is dead, or that has
+$D\subseteq\nxt(c)$ for a universal $D$ of $A$ (\texttt{getForLoop});
+\item deletes every new clause of the loop-mode \texttt{saturate} that is dead
+and not already forward-subsumed (\texttt{ClauseSet::saturate}, via
+\texttt{contradictsLeftHandSide}).
+\end{enumerate}
+A step of $A$ of the second kind in (a) is subsumed in loop mode by the
+translation $(\bot,D)$ of $D$, which is in $F$. Nothing else changes: in
+particular, $A$ is not modified during loop search.
+
+\begin{lemma}
+\label{lem:lhs}
+\Cref{lem:looprestrict}, \cref{thm:bfs} and \cref{cor:bfscert} hold for loop
+search with the left-hand-side check.
+\end{lemma}
+
+\begin{proof}
+Three observations.
+\begin{itemize}
+\item \emph{Dead clauses are inactive on $W_A$.} If $c$ is dead and $u\in W_A$, then
+$u\models D$, so $u\models\now(c)$. Hence $c$ contributes nothing to $\restr Nu$, a dead
+loop candidate is true at $u$, and a dead step of $A$ contributes nothing to $\restr Au$.
+\item \emph{Deadness is closed upwards.} In loop mode $d\subs c$ is componentwise
+inclusion (\cref{def:subs}; a loop candidate is a step with empty next part). If $d$
+is dead and $d\subs c$, then $D\subseteq\now(d)\subseteq\now(c)$, so $c$ is dead.
+\item \emph{The given-clause invariant, loop-mode form.} Every clause that is ever
+inserted, every clause of $F\cup P_0(L)$ and every step of $A$ satisfies
+$\subs^*(N\cup P)$ or is dead, where $N,P$ are the current active and passive sets.
+The proof of \cref{lem:given} carries over, with these additional cases.
+  \begin{itemize}
+  \item A clause removed by the check in (b) is dead.
+  \item A step left out in (a) is dead, or is subsumed by $(\bot,D)\in F$.
+  \item A clause in $N\cup P$ is never deleted by the check, which tests only new
+  clauses. The clauses of $F\cup P_0(L)$ do not pass through the test, and none of them is
+  dead: the steps in $F$ were kept by (a), and a clause with empty current part is never
+  dead, because $\bot\notin A$.
+  \item A new clause $p_1$ discarded in favour of another new clause $p_2\subs p_1$ that is
+  later deleted as dead is itself dead, by upward closure.
+  \end{itemize}
+Likewise, every conclusion of an inference with at least one premise not in $F$ is a
+tautology, satisfies $\subs^*N$, or is dead.
+\end{itemize}
+Now re-run the proof of \cref{lem:looprestrict} for a fixed $u\in W_A$. In the
+equivalence with the input, dead clauses restrict to nothing. A step $c$ left out of
+$F$ because $D\subseteq\nxt(c)$ restricts, if active at $u$, to a clause subsumed by
+$D(y)$, the restriction of $(\bot,D)\in F$. So the restriction of the input is unchanged up
+to subsumption, and every input clause that is not dead is still $\subs^*N$. In the
+saturation part, a restricted inference has premises whose current parts are false at
+$u$, so its conclusion $R$ has $\now(R)$ false at $u$, and $R$ is not dead. In the case
+$a,b\in F$, the subsumer $e\in A$ of $R_A$ cannot be a dead step left out by (a), because
+$\now(e)\subseteq\now(R_A)$ is false at $u$. If $e$ is a step left out because
+$D\subseteq\nxt(e)$, then $(\bot,D)$, or its subsumer in $N$, restricts to a clause
+contained in $D(y)\subseteq\nxt(R_A)(y)$.
+\Cref{thm:bfs} uses only \cref{lem:looprestrict} and the loop candidates of $N$, and a dead
+candidate excluded from $L_{k+1}$ is true on $W_A$, so $Z_{k+1}$ is unchanged.
+\Cref{cor:bfscert} follows from \cref{thm:bfs}.
+\end{proof}
+
+\noindent
+Commit \texttt{b6daf6f} keeps the loop-mode clause set between iterations and
+searches while the main clause set is unchanged, and undoes each iteration's changes
+in reverse order. The clause set at the start of each iteration is the same,
+clause for clause and in the same order, as a fresh copy (debug builds check this),
+so the results above apply unchanged.
+
 \subsection{Model existence}
 
 \begin{theorem}[Model existence]
@@ -753,6 +845,486 @@ the archive bound already limits. A \SAT{} answer is never produced by the
 oracle. This is the precise sense in which ``the baseline guarantees
 completeness''.
 \end{remark}
+
+\section{Goal-directed loop search}
+\label{sec:goal}
+
+Loop search computes the whole region $H_\ell(A)$ by saturation, at every
+iteration and in every round. This section proves the facts on which a
+goal-directed replacement rests, built from \trp's own notions rather than from a
+separate model checker:
+\begin{itemize}
+\item only states that wait for $\ell$ matter (\cref{thm:relevance});
+\item a single universal clause can replace the pair of loop conclusions; it implies
+the pair, and it makes progress whenever the certificate contains a relevant state
+(\cref{lem:single,lem:pair,thm:relevance});
+\item frames that over-approximate the breadth-first levels can be built from cores,
+stay valid while the database grows, and yield loops at a fixpoint
+(\cref{lem:frames,lem:frameops,lem:fixpoint,thm:framesearch});
+\item Algorithm~H with this search in place of loop search is sound, complete and
+terminating (\cref{thm:goal}).
+\end{itemize}
+
+\subsection{Setting}
+
+Fix a goal $\ell$ and write $w=w_\ell$. Every database $A$ in this section entails,
+in the sense below, the augmentation clauses for $\ell$: $\texttt{aug U}=D_e\lor\ell\lor w$
+for each eventuality $e$ with goal $\ell$, and $\texttt{aug S}=\neg w\lor\X(\ell\lor w)$. In
+Algorithm~H this holds by \cref{lem:given}. Write $W,T,\Post,H$ for
+$W_A,T_A,\Post_A,H_\ell(A)$ when $A$ is clear.
+
+\begin{definition}
+\label{def:holds}
+A universal clause $C$ \emph{holds in} $A$ if every $u\in W$ satisfies $C$. A step
+$(N,Q)$ holds in $A$ if $u\models N$ or $t\models Q$ for every edge $T(u,t)$.
+\end{definition}
+
+\noindent
+This is propositional entailment over the two-slice reading (correction~3 of the
+review). If every clause of $A$ is $\subs^*A'$, then every clause of $A$ holds in $A'$,
+$W_{A'}\subseteq W_A$ and $T_{A'}\subseteq T_A$. This follows from the cases of
+\cref{def:subs}: a universal clause included in the next part of a step is
+evaluated at $t\in W_{A'}$, and one included in the current part at $u\in W_{A'}$.
+
+A \emph{cube} is a conjunction of literals over $\AP^+$, identified with the set
+of states satisfying it, and $\neg a$ is the clause of the negated literals.
+
+\begin{definition}
+\label{def:cert}
+A \emph{certificate} for $\ell$ at $A$ is a cube $a$ with $a\cap W\subseteq H$. The
+\emph{relevant states} are
+\[
+\mathit{Rel}_\ell(A)=\{u\in W: u\models w\land\neg\ell\}.
+\]
+For a certificate $a$, the \emph{pair conclusions} are $\texttt{tres U}=D_e\lor\ell\lor\neg a$
+(one for each eventuality $e$ with goal $\ell$) and $\texttt{tres S}=\neg w\lor\X(\ell\lor\neg a)$;
+these are the clauses that \texttt{ClassicalRule::generateResolvents} adds for
+$C=\neg a$. The \emph{single conclusion} is the universal clause
+\[
+\neg w\lor\ell\lor\neg a .
+\]
+\end{definition}
+
+\noindent
+For a loop list $L$ returned by \cref{thm:bfs}, each $a=\neg C$ with $C\in L$ is a
+certificate. In words, the single conclusion says: a state that waits for $\ell$
+and does not satisfy $\ell$ is not in a region from which $\ell$ is never reached.
+
+\subsection{The single conclusion}
+
+\begin{lemma}[Soundness]
+\label{lem:single}
+Let $a$ be a certificate for $\ell$ at a database $A$ whose clauses are all
+satisfied by $\widehat\sigma$, for a model $\sigma$ of $\Phi$. Then $\widehat\sigma$ satisfies
+$\G(\neg w\lor\ell\lor\neg a)$.
+\end{lemma}
+
+\begin{proof}
+Suppose $\widehat\sigma(t)\models w\land\neg\ell\land a$. Since $\widehat\sigma$ satisfies $A$,
+$\widehat\sigma(s)\in W$ and $T(\widehat\sigma(s),\widehat\sigma(s+1))$ for every $s$. So
+$\widehat\sigma(t)\in a\cap W\subseteq H$. By the definition of the canonical expansion,
+$w(t)$ and $\neg\ell(t)$ give a time $t'>t$ with $\ell(t')$. Then
+$\widehat\sigma(t),\dots,\widehat\sigma(t')$ is a path of positive length in $(W,T)$ to an
+$\ell$-state, which contradicts $\widehat\sigma(t)\in H$.
+\end{proof}
+
+\begin{lemma}[The pair follows from the single conclusion]
+\label{lem:pair}
+Let $a$ contain neither $\neg w$ nor $\ell$ (otherwise the single conclusion is a
+tautology). Resolving the single conclusion with $\texttt{aug U}$ on $w$ gives a clause
+contained in $D_e\lor\ell\lor\neg a$, i.e.\ one that subsumes $\texttt{tres U}$. Resolving it, as a
+universal clause read at the next state, with $\texttt{aug S}$ on $\X w$ gives a clause that
+subsumes $\neg w\lor\X(\ell\lor\neg a)$, i.e.\ $\texttt{tres S}$.
+\end{lemma}
+
+\begin{proof}
+Direct computation. The resolvent equals $\texttt{tres U}$ (resp.\ $\texttt{tres S}$) unless
+$w\in a$, in which case the literal $\neg w$ of $\neg a$ is resolved away and the resolvent is
+a proper subclause. The second inference is an instance of US without the ordering
+restriction. The certificates returned by Goal below contain a state $x\models w\land\neg\ell$,
+so they contain neither $\neg w$ nor $\ell$.
+\end{proof}
+
+\noindent
+Consequently the pair conclusions of every certificate are sound too, whether the
+certificate comes from \cref{thm:bfs} or from the frames below. Replacing the pair by
+the single conclusion never weakens the database. The converse does not hold
+inference by inference: the pair is falsified only on an edge \emph{into} $a$,
+while the single conclusion is falsified at every relevant state \emph{in} $a$.
+
+\subsection{Relevance}
+
+\begin{theorem}[Relevance]
+\label{thm:relevance}
+Let $A$ be a database and $H=H_\ell(A)$.
+\begin{enumerate}
+\item If $\mathit{Rel}_\ell(A)\cap H=\emptyset$, then Sat-Loop (\cref{thm:model}) holds for
+$\ell$ at $A$, and the single and pair conclusions of every certificate for $\ell$
+hold in $A$.
+\item If $x\in\mathit{Rel}_\ell(A)\cap H$ and $a$ is a certificate with $x\in a$, then the
+single conclusion of $a$ is false at $x$, so it does not hold in $A$.
+\item If, in addition to the hypothesis of (2), every state of $W$ has a
+$T$-successor (true at a saturated database by \cref{lem:restrict}), then
+Sat-Loop fails for $\ell$. Indeed, every successor $t$ of $x$ is in
+$\mathit{Rel}_\ell(A)\cap H$, and $\texttt{tres S}$ of every certificate containing
+$t$, for example the full cube of $t$, is false on the edge $(x,t)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1) Let $T(u,t)$ with $u\models w$ and $t\models\neg\ell$. The step $\texttt{aug S}$ is active at
+$u$, so $t\models\ell\lor w$, hence $t\models w$. So $t\in\mathit{Rel}_\ell(A)$, and
+$t\notin H$: this is Sat-Loop, and it also shows that $\texttt{tres S}$ holds, because
+$t\notin a$ for every certificate $a$. For the single conclusion, a state $u\in W$
+with $u\models w\land\neg\ell$ is relevant, so $u\notin H$ and $u\notin a$. For
+$\texttt{tres U}$, a state $u\in W$ with $u\models\neg D_e\land\neg\ell$ satisfies $w$ by
+$\texttt{aug U}$, so again $u\notin a$.
+
+(2) $x\models w\land\neg\ell\land a$.
+
+(3) Let $T(x,t)$. Since $x\in H$, $t\models\neg\ell$ (otherwise $x$ reaches $\ell$ in one step),
+and $t\in H$ (a positive path from $t$ would extend one from $x$). By $\texttt{aug S}$,
+$t\models w$. So $t\in\mathit{Rel}_\ell(A)\cap H$, the edge $(x,t)$ violates Sat-Loop, and
+$\{t\}\subseteq H$ makes the full cube of $t$ a certificate.
+\end{proof}
+
+\begin{corollary}
+At a saturated database with $\bot\notin A$ the following are equivalent:
+$\mathit{Rel}_\ell(A)\cap H=\emptyset$; Sat-Loop for $\ell$; every pair conclusion of every
+certificate for $\ell$ holds in $A$; every single conclusion of every certificate
+for $\ell$ holds in $A$.
+\end{corollary}
+
+\begin{proof}
+Part~(1) of \cref{thm:relevance} shows that the first condition implies the other three.
+Conversely, let $x\in\mathit{Rel}_\ell(A)\cap H$. The full cube of $x$ is a certificate whose single
+conclusion fails by~(2). Every state of $W$ has a successor (\cref{lem:restrict}), so
+by~(3) Sat-Loop fails and so does a pair conclusion.
+\end{proof}
+
+\begin{remark}[Sources for the pair]
+\label{rem:pairsources}
+Part~(2) concerns the certificate found for the chosen source $x$, and only the
+single conclusion is guaranteed to fail there: the pair of that certificate may
+hold in $A$, because the successors of $x$ need not lie in $a$. A procedure that takes
+sources from $\mathit{Rel}_\ell(A)$ but concludes only the pair can therefore make no
+progress on a source. If the pair is used, take sources from
+$\mathit{Rel}'_\ell(A)=\{t\in W: t\models\neg\ell,\ T(u,t)\text{ for some }u\models w\}\subseteq\mathit{Rel}_\ell(A)$
+instead. For $t\in\mathit{Rel}'_\ell(A)\cap a$, $\texttt{tres S}$ of $a$ is false on the edge into $t$.
+By (3), at a saturated database $\mathit{Rel}'_\ell(A)\cap H=\emptyset$ iff
+$\mathit{Rel}_\ell(A)\cap H=\emptyset$. Our earlier report that the relevance test works ``in
+one direction only'' came from a brute-force checker that tested databases with
+dead ends; at a saturated database the test works in both directions
+(\cref{sec:goalempirical}).
+\end{remark}
+
+\subsection{Frames}
+
+Recall from \cref{thm:bfs} that $Z_0=W$ and $Z_{k+1}=f(Z_k)$, so
+$B_k=W\setminus Z_k$ is the set of states with a path of length $1,\dots,k$ to an
+$\ell$-state. A breadth-first iteration $k$ computes all of $B_k$; a frame stores
+only some clauses and so describes a superset of it.
+
+\begin{definition}[Frames]
+A \emph{frame sequence} is a finite sequence $F_1,F_2,\dots$ of finite sets of cubes
+(all $F_j$ beyond the last are empty). For $i\ge1$ let
+\[
+\mathit{Al}_i=\{\text{states over }\AP^+\}\setminus\bigcup_{j\ge i}\ \bigcup F_j,
+\qquad \mathit{Al}_0=\emptyset,
+\]
+the states \emph{allowed} at level $i$, and $\mathit{Ex}_i=W\setminus\mathit{Al}_i$, those of $W$
+excluded at level $i$. Then $\mathit{Al}_0\subseteq\mathit{Al}_1\subseteq\cdots$ and
+$\mathit{Ex}_0\supseteq\mathit{Ex}_1\supseteq\cdots$. As a formula, $\mathit{Al}_i$ is the CNF
+$\bigwedge_{j\ge i}\bigwedge_{a\in F_j}\neg a$, and $\ell\lor\mathit{Al}_{i-1}$ is the CNF
+$\bigwedge_{j\ge i-1}\bigwedge_{a\in F_j}(\ell\lor\neg a)$ (for $i=1$, just $\ell$). The
+sequence satisfies the \emph{invariant} at $A$ if
+\begin{equation}
+\text{for all }j\ge1,\ a\in F_j,\ u\in a\cap W:\qquad
+\Post(u)\subseteq\{t: t\models\neg\ell\}\setminus\mathit{Al}_{j-1}.
+\tag{Inv}\label{eq:inv}
+\end{equation}
+\end{definition}
+
+\begin{lemma}[Frames over-approximate the levels]
+\label{lem:frames}
+Under \eqref{eq:inv}, $\mathit{Ex}_i\subseteq Z_i$ for all $i\ge0$, i.e.\ $B_i\subseteq\mathit{Al}_i$.
+\end{lemma}
+
+\begin{proof}
+Induction on $i$. $\mathit{Ex}_0=W=Z_0$. For $i\ge1$ and $u\in\mathit{Ex}_i$, $u$ lies in some
+$a\in F_j$ with $j\ge i$. By \eqref{eq:inv} and $\mathit{Al}_{i-1}\subseteq\mathit{Al}_{j-1}$,
+$\Post(u)\subseteq\neg\ell\setminus\mathit{Al}_{i-1}$. Since $\Post(u)\subseteq W$, this gives
+$\Post(u)\subseteq\neg\ell\cap\mathit{Ex}_{i-1}\subseteq\neg\ell\cap Z_{i-1}$ by induction, so
+$u\in f(Z_{i-1})=Z_i$.
+\end{proof}
+
+\begin{lemma}[Operations that keep the invariant]
+\label{lem:frameops}
+Each of the following preserves \eqref{eq:inv}.
+\begin{enumerate}
+\item \emph{Learning from a core.} Let $x$ be a state, $i\ge1$, and $M$ a set of steps
+$c_j=(\neg P_j,Q_j)$ of $A$ that are active at $x$, such that
+\[
+V_A(y)\land\textstyle\bigwedge_{j\in M}Q_j(y)\land(\ell\lor\mathit{Al}_{i-1})(y)
+\quad\text{is unsatisfiable.}
+\]
+Add $a=\bigwedge_{j\in M}P_j$ to $F_i$. Then $x\in a$.
+\item \emph{Pushing.} Move $a\in F_i$ to $F_{i+1}$, provided that
+$\Post(u)\subseteq\neg\ell\setminus\mathit{Al}_i$ for every $u\in a\cap W$.
+\item \emph{Growth of the database.} Replace $A$ by a database $A'$ in which every
+clause of $A$ is $\subs^*A'$, keeping the frames.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Adding a cube at level $i$ removes states from $\mathit{Al}_m$ for $m\le i$ and changes no
+other $\mathit{Al}_m$. The right-hand side of \eqref{eq:inv} only grows when some $\mathit{Al}$
+shrinks, so the condition for existing cubes is kept.
+
+(1) $x\models P_j$ for $j\in M$, so $x\in a$. For $u\in a\cap W$, every $c_j$ with $j\in M$ is
+active at $u$, so every $t\in\Post(u)$ satisfies $V_A$ and every $Q_j$, and therefore
+not $\ell\lor\mathit{Al}_{i-1}$, with $\mathit{Al}_{i-1}$ taken before $a$ was added. Adding $a$ only
+shrinks $\mathit{Al}_{i-1}$, so the condition for $a$ at level $i$ holds.
+
+(2) Moving $a$ leaves $\mathit{Al}_m$ unchanged for $m\le i$, because $a$ remains at a level
+$\ge m$, and shrinks $\mathit{Al}_{i+1}$. The condition for $a$ at level $i+1$ is the hypothesis.
+
+(3) $W_{A'}\subseteq W_A$ and $\Post_{A'}(u)\subseteq\Post_A(u)$ (\cref{def:holds}), and the
+$\mathit{Al}_i$ do not depend on the database.
+\end{proof}
+
+\noindent
+In Algorithm~H every later database $A'$ satisfies the hypothesis of (3) with respect
+to every earlier one (\cref{lem:given}). So frames for $\ell$ may be kept from one
+search to the next, and from one round to the next, without any re-check.
+
+\begin{lemma}[A fixpoint gives certificates]
+\label{lem:fixpoint}
+Assume \eqref{eq:inv} and $\mathit{Ex}_i=\mathit{Ex}_{i+1}$ for some $i\ge1$. Then
+$\mathit{Ex}_{i+1}\subseteq H$, and every cube $a\in F_j$ with $j\ge i+1$ is a certificate.
+\end{lemma}
+
+\begin{proof}
+Let $R=\mathit{Ex}_{i+1}$ and $u\in R$. Then $u\in a\in F_j$ for some $j\ge i+1$, so by \eqref{eq:inv}
+$\Post(u)\subseteq\neg\ell\setminus\mathit{Al}_{j-1}\subseteq\neg\ell\setminus\mathit{Al}_i$. With
+$\Post(u)\subseteq W$ this gives $\Post(u)\subseteq\neg\ell\cap\mathit{Ex}_i=\neg\ell\cap R$. So
+$R\subseteq f(R)$, and $R\subseteq H$ because $H$ is the greatest fixpoint of $f$
+(\cref{thm:bfs}(2)). Finally, $a\cap W\subseteq\mathit{Ex}_{i+1}=R$ for $a\in F_j$, $j\ge i+1$.
+\end{proof}
+
+\begin{remark}[The core is a loop-mode inference]
+\label{rem:coreinference}
+The clause $\neg a$ learned in \cref{lem:frameops}(1), read as the loop candidate
+$(\neg a,\bot)$, is subsumed by a clause derivable in loop mode from the steps
+$c_j$ ($j\in M$), the translations $(\bot,D)$ of universal clauses and the clauses
+$(\bot,\ell\lor\neg a')$ for $a'\in F_j$, $j\ge i-1$ (for $i=1$, the single clause $(\bot,\ell)$). The ground set over $y$ of their next
+parts is unsatisfiable, so ordered resolution derives $\bot$ from it
+(\cref{fact:bg}). Replaying each ground inference as SS, with the current parts
+carried along, gives a clause with empty next part whose current part is contained in
+$\bigcup_{j\in M}\neg P_j=\neg a$. This is the same restriction argument as in
+\cref{lem:looprestrict}, applied to the chosen steps only. The core thus merges many
+loop-mode inferences into one (the merge of Williams and Konev, 2013). The proofs in
+this section do not need this remark: they use only the semantic condition of
+\cref{lem:frameops}(1).
+\end{remark}
+
+\subsection{The frame search}
+
+\begin{center}
+\begin{minipage}{0.95\linewidth}
+\hrule\medskip
+\textbf{Block}$(x,i)$, for $x\in W$ and $i\ge1$; returns \emph{reaches} or \emph{blocked}
+\begin{algorithmic}[1]
+\Loop
+  \If{$x\notin\mathit{Al}_i$} \Return \emph{blocked} \EndIf
+  \If{$\Post(x)\cap(\{t:t\models\ell\}\cup\mathit{Al}_{i-1})=\emptyset$}
+    \State take a core $M$ as in \cref{lem:frameops}(1) and add $\bigwedge_{j\in M}P_j$ to $F_i$
+  \Else
+    \State pick $t\in\Post(x)$ with $t\models\ell$ or $t\in\mathit{Al}_{i-1}$
+    \If{$t\models\ell$} \Return \emph{reaches} \EndIf
+    \If{\textbf{Block}$(t,i-1)=$ \emph{reaches}} \Return \emph{reaches} \EndIf
+  \EndIf
+\EndLoop
+\end{algorithmic}
+\medskip
+\textbf{Loop}$(x)$, for $x\in W$; returns \emph{reaches} or a certificate $a$ with $x\in a$
+\begin{algorithmic}[1]
+\For{$k=1,2,\dots$}
+  \If{\textbf{Block}$(x,k)=$ \emph{reaches}} \Return \emph{reaches} \EndIf
+  \State optionally, for $i=1,\dots,k$ in turn, push cubes of $F_i$ as in \cref{lem:frameops}(2)
+  \If{$\mathit{Ex}_i=\mathit{Ex}_{i+1}$ for some $1\le i\le k$}
+     \Return a cube $a\in F_j$, $j\ge i+1$, with $x\in a$
+  \EndIf
+\EndFor
+\end{algorithmic}
+\medskip\hrule
+\end{minipage}
+\end{center}
+
+\noindent
+Each test is a propositional query over $A$. For $x\in W$, which holds for every call, the
+emptiness test in Block is
+$V_A(y)\land\bigwedge_{c\text{ active at }x}\nxt(c)(y)\land(\ell\lor\mathit{Al}_{i-1})(y)$, whose
+failed assumptions give $M$; the push test is
+$T_A(x,y)\land a(x)\land(\ell\lor\mathit{Al}_i)(y)$; and $\mathit{Ex}_i=\mathit{Ex}_{i+1}$ holds iff
+$V_A\land a\land\mathit{Al}_{i+1}$ is unsatisfiable for every $a\in F_i$.
+
+\begin{theorem}[Frame search]
+\label{thm:framesearch}
+Start from a frame sequence satisfying \eqref{eq:inv} at $A$, for example the empty
+one or one kept from an earlier database. Then \eqref{eq:inv} holds throughout, and:
+\begin{enumerate}
+\item Block$(x,i)$ terminates. If it returns \emph{reaches}, then $x\in B_i$, so
+$x\notin H$. If it returns \emph{blocked}, then $x\in\mathit{Ex}_i$.
+\item Loop$(x)$ terminates after at most $|W|+1$ values of $k$. If it returns
+\emph{reaches}, then $x\notin H$. Otherwise it returns a certificate $a$ with $x\in a$, and
+then $x\in H$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\eqref{eq:inv} is kept by \cref{lem:frameops}(1,2), the only operations on frames.
+
+(1) Induction on $i$. Each pass of the loop either returns, or adds a cube containing $x$ at
+level $i$, so the next pass returns \emph{blocked}, or calls Block$(t,i-1)$ with
+$t\in\mathit{Al}_{i-1}$ and $t\not\models\ell$. Then $i\ge2$, because $\mathit{Al}_0=\emptyset$. That call
+terminates by induction; if it returns \emph{blocked}, then $t\notin\mathit{Al}_{i-1}$ afterwards. Inside
+Block the sets $\mathit{Al}_m$ only shrink, and $t\in\Post(x)\subseteq W$, so this happens at
+most $|W|$ times. If Block returns \emph{reaches}, then either $T(x,t)$ with $t\models\ell$, so
+$x\in B_1\subseteq B_i$, or $T(x,t)$ with $t\in B_{i-1}$ by induction, so $x\in B_i$. If it returns
+\emph{blocked}, $x\notin\mathit{Al}_i$, and $x\in W$.
+
+(2) Suppose Block$(x,k)$ returns \emph{blocked} and the test fails for all $i\le k$. Then
+$\mathit{Ex}_1\supsetneq\mathit{Ex}_2\supsetneq\cdots\supsetneq\mathit{Ex}_k\ni x$, so $|W|\ge|\mathit{Ex}_1|\ge k$. Hence the
+test succeeds at some $k\le|W|+1$. When it succeeds at $i\le k$, we have
+$x\in\mathit{Ex}_k\subseteq\mathit{Ex}_i=\mathit{Ex}_{i+1}$, so $x$ lies in some $a\in F_j$ with $j\ge i+1$. By
+\cref{lem:fixpoint}, $a$ is a certificate, and $x\in a\cap W\subseteq H$.
+\end{proof}
+
+\begin{remark}[A syntactic stopping test]
+If pushing is done exactly, i.e.\ every cube that passes the test of
+\cref{lem:frameops}(2) is pushed, then after a pushing pass $\mathit{Ex}_i=\mathit{Ex}_{i+1}$ holds iff
+$F_i=\emptyset$. One direction is immediate. For the other, $\mathit{Al}_i$ does not change while
+level $i$ is processed, and pushes at other levels of the same pass do not change
+$\mathit{Ex}_i$ or $\mathit{Ex}_{i+1}$ after level $i$ has been processed. If $\mathit{Ex}_i=\mathit{Ex}_{i+1}$ at the end
+of the pass, every $u\in a\cap W$, for $a\in F_i$, lies in a cube at a level $j\ge i+1$, so
+$\Post(u)\subseteq\neg\ell\setminus\mathit{Al}_{j-1}\subseteq\neg\ell\setminus\mathit{Al}_i$, and $a$ passes the push test. So
+the cheap test ``$F_i=\emptyset$'' may replace the test $\mathit{Ex}_i=\mathit{Ex}_{i+1}$ in Loop, and
+\cref{thm:framesearch}(2) still holds. This needs the push test to be exact relative to
+$W$, as $T_A(x,y)$ makes it. A push test over all states, not only those of $W$, can refuse a
+cube for the sake of a state outside $W$. Then $F_i$ can stay non-empty at a fixpoint
+(an independent brute-force check found this in 59 of 20{,}000 random databases), and termination of the cheap
+test is not proved. The checker of \cref{sec:goalempirical} uses the test
+``$F_i=\emptyset$'' with pushing exact relative to $W$.
+\end{remark}
+
+\subsection{Algorithm H with goal-directed loop search}
+
+\begin{center}
+\begin{minipage}{0.95\linewidth}
+\hrule\medskip
+\textbf{Goal}$(A,\ell)$, with frames for $\ell$ kept between calls
+\begin{algorithmic}[1]
+\State $\mathit{Good}\gets\emptyset$
+\While{some $x\in\mathit{Rel}_\ell(A)\setminus\mathit{Good}$ exists}
+  \If{\textbf{Loop}$(x)=$ \emph{reaches}} \State $\mathit{Good}\gets\mathit{Good}\cup\{x\}$
+  \Else \ \Return the certificate $a$ \EndIf
+\EndWhile
+\State \Return \emph{quiet}
+\end{algorithmic}
+\medskip\hrule
+\end{minipage}
+\end{center}
+
+\noindent
+$\mathit{Good}$ may also take every state that Block showed to reach $\ell$, but it must be
+emptied whenever the database changes; the frames need not be.
+
+\emph{Algorithm H$_{\mathrm G}$} is Algorithm~H in which, for each goal $\ell$, the loop
+searches for the eventualities with goal $\ell$ are replaced by one call
+Goal$(A,\ell)$. A returned certificate is concluded by its single conclusion (the
+pair may be added as well), followed by \texttt{saturate}. For some goals, for example
+after a budget runs out, the breadth-first loop search with F1 may be used instead,
+as in Algorithm~H.
+
+\begin{theorem}[Correctness of Algorithm H$_{\mathrm G}$]
+\label{thm:goal}
+Under the assumptions of \cref{thm:hybrid}, Algorithm H$_{\mathrm G}$ terminates, returns
+\UNSAT{} iff $\Phi$ is unsatisfiable and \SAT{} iff $\Phi$ is satisfiable, and performs at most
+$|\mathbb U_n|+1$ rounds.
+\end{theorem}
+
+\begin{proof}
+\emph{Soundness.} Add one case to the proof of \cref{thm:sound}: a single conclusion of a
+certificate for the current database is satisfied by $\widehat\sigma$ (\cref{lem:single}),
+and so is a pair conclusion (\cref{lem:pair}). Frames kept from earlier databases satisfy
+\eqref{eq:inv} at the current one (\cref{lem:frameops}(3)), so the certificates returned by
+\cref{thm:framesearch} are certificates for the current database.
+
+\emph{Progress.} Suppose Goal returns $a$ for the source $x$. Then $x\in\mathit{Rel}_\ell(A)\cap a$, so the
+single conclusion is false at $x\in W_A$ (\cref{thm:relevance}(2)). Suppose that the following
+\texttt{saturate} lets no clause outside $\Arch$ enter the active set. When the preceding
+\texttt{saturate} returned, the passive set was empty, so by \cref{lem:given} every clause
+in $\Arch$ was $\subs^*A$. Every clause that enters during the call is in $\Arch$, so every
+clause of the final active set $A'$ holds in $A$, and $W_A\subseteq W_{A'}$. The single conclusion was inserted, so it is $\subs^*A'$
+(\cref{lem:given}, with the final passive set empty), so it is true on $W_{A'}\supseteq W_A$.
+This contradicts its falsity at $x$. So every round in which Goal returns a certificate makes
+progress.
+
+\emph{\SAT.} In the final, quiet round, every call Goal$(A,\ell)$ returned \emph{quiet} (or the goal
+was handled by breadth-first search, as in \cref{thm:hybrid}). By \cref{lem:quiet}, each call ran on a
+database equivalent to the final $A$, and \cref{thm:framesearch} shows that every
+$x\in\mathit{Rel}_\ell(A)$ reaches $\ell$, i.e.\ $\mathit{Rel}_\ell(A)\cap H_\ell(A)=\emptyset$. By
+\cref{thm:relevance}(1), Sat-Loop holds for $\ell$. The rest is as in the proof of
+\cref{thm:hybrid}, with \cref{thm:model}.
+
+\emph{Termination.} As in \cref{thm:hybrid}, with \cref{thm:framesearch} for the
+termination of each call of Loop. Each call of Goal performs at most $|\mathit{Rel}_\ell(A)|\le|W|$
+calls of Loop, because every call either returns or adds a new state to $\mathit{Good}$.
+\end{proof}
+
+\begin{remark}[What is not claimed]
+Nothing here says that the goal-directed search is faster. Showing that every relevant
+state reaches $\ell$ may take many calls of Loop on a satisfiable problem; this is why a
+lasso search for models is proposed alongside. The bound $|W|$ on the calls of Loop is
+exponential, like the bound for breadth-first search.
+\end{remark}
+
+\subsection{Empirical cross-check}
+\label{sec:goalempirical}
+
+The script \texttt{review\_scripts/goal\_directed/relev\_bf.py} is independent of
+\trp. It works on explicit state sets over at most 4 original propositions and
+3 eventualities. On every database it meets, it checks \cref{thm:relevance}(1) and
+(3) for the whole region $H$. It also decides each problem four ways, with the pair or the
+single conclusion and with or without frames kept between searches. It compares each
+answer with an independent generalised B\"uchi emptiness check, and it checks every
+returned certificate and every kept frame cube against a breadth-first computation of
+$H$ and of the levels $Z_i$. Its frame search follows this section, with the
+syntactic stopping test of the remark above and exact pushing. It raises an error if
+that test and $\mathit{Ex}_i=\mathit{Ex}_{i+1}$ ever disagree. Its sources are $\mathit{Rel}_\ell$ for
+the single conclusion, and $\mathit{Rel}'_\ell$ together with the states that violate
+$\texttt{tres U}$ for the pair. The checker adds conclusions without saturating, so its
+databases may have dead ends.
+\begin{itemize}
+\item An earlier version (sources as above, but pushing over all states, and only part~(1)
+checked) ran on 2.1 million problems: 14.4 million checks of part~(1), 8.4 million
+answers, and 1.27 million kept frame cubes, with no failure. In 95{,}000 cases a
+relevant state lay in $H$ but every pair conclusion held. This was the ``one direction
+only'' of the earlier report.
+\item The present version ran on 9{,}000 problems: about 61{,}000 databases checked against
+parts~(1) and~(3), with no failure, and 36{,}000 answers, all correct. Relevant states lay in $H$ while every pair conclusion held in
+350 cases, all at databases with dead ends, as part~(3) requires.
+\item A second, independently written check ran on 20{,}000 random databases over 4
+propositions. Each database grew for up to 6 rounds while its frames were kept. After every
+operation the check tested \eqref{eq:inv}, compared Block and Loop with the explicit $H$ and
+levels, and tested the bound on $k$ and the agreement of the two stopping tests. It found no
+failure in about 10{,}700 certificates.
+\item Each deliberately broken variant is caught: dropping a step from each core, taking
+sources only from the eventuality clauses, dropping $\neg w$ from the single conclusion, and
+returning frames before a fixpoint.
+\end{itemize}
+These are checks on small problems, not proofs; the proofs are above.
 
 \section{Status of the current \trp{} code}
 \label{sec:status}
