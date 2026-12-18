@@ -47,12 +47,13 @@ namespace TemporalProver
         // Given a loop (as a range of clauses C, i.e. the loop is the
         // disjunction of the cubes not C) for the eventuality clause
         // D or sometime l, puts the temporal resolvents into ClauseSet.
-        // LoopConclusion::pair adds, for each C, the universal clause
+        // LoopConclusion::single (the default) adds, for each C, the
+        // universal clause not w_l or l or C ("tres 1"), which gives the
+        // pair below back by resolution with the augmentation clauses
+        // (doc/pdr/TRP_PDR_hybrid_proofs.tex, Section 6).
+        // LoopConclusion::pair adds instead the universal clause
         // C or l or D ("tres U") and the step clause
-        // not w_l or next(C or l) ("tres S"). LoopConclusion::single
-        // adds the universal clause not w_l or l or C ("tres 1") instead,
-        // which gives both back by resolution with the augmentation
-        // clauses (doc/pdr/TRP_PDR_hybrid_proofs.tex, Section 6).
+        // not w_l or next(C or l) ("tres S"), the original rule.
         // LoopConclusion::both adds all three. LoopConclusion::dfk (after
         // the dfk preprocessing, so the eventuality is not w_l and the
         // loop is one in which w_l stays true) adds the universal clause

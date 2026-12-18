@@ -1287,7 +1287,7 @@ calls of Loop, because every call either returns or adds a new state to $\mathit
 \label{rem:singlebfs}
 \Cref{thm:hybrid} also holds when Algorithm~H concludes every loop returned by
 breadth-first search with the single conclusions $\neg w_\ell\lor\ell\lor C$, $C\in L$, in place of
-the pair (option \texttt{--loop-conclusion=single}). Soundness is \cref{lem:single}, because
+the pair (option \texttt{--loop-conclusion=single}, the default). Soundness is \cref{lem:single}, because
 each $\neg C$ is a certificate (\cref{cor:bfscert}). For \SAT, in the final quiet round every
 single conclusion holds in $A$. A relevant state $u$ therefore satisfies every $C\in L$, so
 $u\notin H_\ell(A)=W\setminus\{u:u\models\bigwedge L\}$ (\cref{thm:bfs}(3)). Hence
@@ -1324,14 +1324,14 @@ checked) ran on 2.1 million problems: 14.4 million checks of part~(1), 8.4 milli
 answers, and 1.27 million kept frame cubes, with no failure. In 95{,}000 cases a
 relevant state lay in $H$ but every pair conclusion held. This was the ``one direction
 only'' of the earlier report.
-\item The present version ran on 9{,}000 problems: about 61{,}000 databases checked against
-parts~(1) and~(3), with no failure, and 36{,}000 answers, all correct. Relevant states lay in $H$ while every pair conclusion held in
-350 cases, all at databases with dead ends, as part~(3) requires.
+\item The present version ran on 609{,}000 problems: about 4.2 million databases checked against
+parts~(1) and~(3), with no failure, and 2.44 million answers, all correct. Relevant states lay in $H$ while every pair conclusion held in
+about 27{,}700 cases, all at databases with dead ends, as part~(3) requires.
 \item A second, independently written check ran on 20{,}000 random databases over 4
-propositions. Each database grew for up to 6 rounds while its frames were kept. After every
+propositions, and then on 200{,}000 more. Each database grew for up to 6 rounds while its frames were kept. After every
 operation the check tested \eqref{eq:inv}, compared Block and Loop with the explicit $H$ and
 levels, and tested the bound on $k$ and the agreement of the two stopping tests. It found no
-failure in about 10{,}700 certificates.
+failure in about 117{,}000 certificates.
 \item Each deliberately broken variant is caught: dropping a step from each core, taking
 sources only from the eventuality clauses, dropping $\neg w$ from the single conclusion, and
 returning frames before a fixpoint.

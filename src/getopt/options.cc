@@ -92,7 +92,7 @@ TRPPPOptions::TRPPPOptions(int argc, char** argv)
 
     myProfile = args_info.profile_flag;
 
-    myLoopConclusion = LoopConclusion::pair;
+    myLoopConclusion = LoopConclusion::single;
     if(args_info.loop_conclusion_given)
     {
         const std::string value(args_info.loop_conclusion_arg);
