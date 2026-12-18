@@ -33,6 +33,8 @@
 namespace TemporalProver
 {
     // Degtyarev, Fisher, Konev rule
+    // Not used: ClassicalRule implements it as --loop-conclusion=dfk
+    // (this version also predates the current TemporalRule interface).
     template<typename ClauseSet>
     class DFKRule : public TemporalRule<ClauseSet>
     {

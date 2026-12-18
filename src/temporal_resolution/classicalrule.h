@@ -39,15 +39,28 @@ namespace TemporalProver
         typedef typename ClauseSet::Literal Literal;
         typedef typename ClauseSet::EClause EClause;
         // changes the given ClauseSet as needed before temporal resolution
-        // steps start (e.g., augmentation
+        // steps start: augmentation, and for LoopConclusion::dfk the
+        // replacement of the eventuality clauses by sometime(not w_l)
         static void 
-        preprocess(ClauseSet&);
+        preprocess(ClauseSet&, LoopConclusion);
 
-        // given a loop (as a range and EClause, generates temporal 
-        // resolvents and put them into ClauseSet
+        // Given a loop (as a range of clauses C, i.e. the loop is the
+        // disjunction of the cubes not C) for the eventuality clause
+        // D or sometime l, puts the temporal resolvents into ClauseSet.
+        // LoopConclusion::pair adds, for each C, the universal clause
+        // C or l or D ("tres U") and the step clause
+        // not w_l or next(C or l) ("tres S"). LoopConclusion::single
+        // adds the universal clause not w_l or l or C ("tres 1") instead,
+        // which gives both back by resolution with the augmentation
+        // clauses (doc/pdr/TRP_PDR_hybrid_proofs.tex, Section 6).
+        // LoopConclusion::both adds all three. LoopConclusion::dfk (after
+        // the dfk preprocessing, so the eventuality is not w_l and the
+        // loop is one in which w_l stays true) adds the universal clause
+        // C ("tres D").
         template<typename IN>
             static void 
-            generateResolvents(IN, IN, const EClause&, ClauseSet&);
+            generateResolvents(IN, IN, const EClause&, ClauseSet&,
+                    LoopConclusion);
     private:
         // this name is kept for easier reference to the original paper
         // of M.Fisher
@@ -122,8 +135,27 @@ namespace TemporalProver
             void
             ClassicalRule<ClauseSet>::generateResolvents(IN loopBegin, IN
                     loopEnd, const EClause& eventualityClause,
-                    ClauseSet& clauseSet)
+                    ClauseSet& clauseSet, LoopConclusion conclusion)
             {
+                if(conclusion == LoopConclusion::dfk)
+                {
+                    // C for every loop clause; a loop in true gives the
+                    // empty clause
+                    if(loopBegin == loopEnd)
+                    {
+                        clauseSet.push_back(ClauseSet::make_uclause(typename ClauseSet::LiteralList(), "tres D"));
+                    }
+                    for(IN i = loopBegin; i != loopEnd; ++i)
+                    {
+                        typename ClauseSet::LiteralList loopLiterals(i->begin(), i->end());
+                        clauseSet.push_back(ClauseSet::make_uclause(loopLiterals, "tres D"));
+                    }
+                    return;
+                }
+                const bool pair = (conclusion == LoopConclusion::pair
+                        || conclusion == LoopConclusion::both);
+                const bool single = (conclusion == LoopConclusion::single
+                        || conclusion == LoopConclusion::both);
                 // definitions:
                 typedef typename ClauseSet::LiteralList LiteralList;
     
@@ -143,6 +175,17 @@ namespace TemporalProver
                 // First alternative:
                 if(loopBegin == loopEnd)
                 {
+                    if(single)
+                    {
+                        // not w_l or l
+                        LiteralList singleList(tmpList);
+                        singleList.push_back(eventualityLiteral);
+                        clauseSet.push_back(ClauseSet::make_uclause(singleList, "tres 1"));
+                    }
+                    if(!pair)
+                    {
+                        return;
+                    }
                     // generate two clauses
                     // a step clause
                     LiteralList tmpList2;
@@ -163,6 +206,18 @@ namespace TemporalProver
                             ++i)
                     {
                         LiteralList loopLiterals(i->begin(), i->end());
+                        if(single)
+                        {
+                            // not w_l or l or C
+                            LiteralList singleList(loopLiterals);
+                            singleList.push_back(eventualityLiteral);
+                            singleList.push_back(notWLiteral);
+                            clauseSet.push_back(ClauseSet::make_uclause(singleList, "tres 1"));
+                        }
+                        if(!pair)
+                        {
+                            continue;
+                        }
                         // generating a step clause
                         loopLiterals.push_back(eventualityLiteral);
                         typename ClauseSet::SClause stepClause =
@@ -183,9 +238,39 @@ namespace TemporalProver
             }
     template<typename ClauseSet>
     inline void
-    ClassicalRule<ClauseSet>::preprocess(ClauseSet& clauseSet)
+    ClassicalRule<ClauseSet>::preprocess(ClauseSet& clauseSet,
+            LoopConclusion conclusion)
     {
-        return augment(clauseSet);
+        augment(clauseSet);
+        if(conclusion != LoopConclusion::dfk)
+        {
+            return;
+        }
+        // Degtyarev, Fisher and Konev (TABLEAUX 2002), Theorem 1: with
+        // the augmentation clauses, every eventuality clause D or
+        // sometime(l) can be replaced by the unconditional sometime(not w_l).
+        // Eventuality clauses with the same literal share w_l, so one
+        // clause per literal is enough.
+        std::vector<Literal> literals;
+        for (typename ClauseSet::const_e_iterator i = clauseSet.eventuality_begin();
+                i != clauseSet.eventuality_end(); ++i)
+        {
+            literals.push_back(i->getEventuality());
+        }
+        std::sort(literals.begin(), literals.end());
+        literals.erase(std::unique(literals.begin(), literals.end()), literals.end());
+        while (clauseSet.eventuality_begin() != clauseSet.eventuality_end())
+        {
+            clauseSet.erase(clauseSet.eventuality_begin());
+        }
+        for (typename std::vector<Literal>::const_iterator i = literals.begin();
+                i != literals.end(); ++i)
+        {
+            Literal notwl = TemporalRule<ClauseSet>::makeLiteral(*i);
+            notwl.negate();
+            clauseSet.push_back(ClauseSet::make_eclause(
+                        typename ClauseSet::LiteralList(), notwl, "aug E"));
+        }
     }
 
 } // namespace TemporalProver

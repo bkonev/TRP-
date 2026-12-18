@@ -61,6 +61,11 @@ namespace Exceptions
     }; //class IndexInconsistent
 }
 
+// Which clauses are concluded from a loop (see ClassicalRule)
+// dfk: the eventualities are replaced by sometime(not w_l) and each loop
+// clause C is concluded as it is (Degtyarev, Fisher and Konev, TABLEAUX 2002)
+enum class LoopConclusion { pair, single, both, dfk };
+
 class
 TRPPPOptions
 {
@@ -93,6 +98,9 @@ public:
 
     bool
     isProfile() const { return myProfile; }
+
+    LoopConclusion
+    getLoopConclusion() const { return myLoopConclusion; }
 
     // seconds; 0 means no limit
     unsigned int
@@ -128,6 +136,9 @@ private:
 
     bool
     myProfile;
+
+    LoopConclusion
+    myLoopConclusion;
 
     unsigned int
     myTimeLimit;

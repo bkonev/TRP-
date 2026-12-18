@@ -151,7 +151,7 @@ namespace TemporalProver
         // this fails.
         //
         // Then, augmentation
-        TemporalRule::preprocess(myClauseSet);
+        TemporalRule::preprocess(myClauseSet, options.getLoopConclusion());
                                 TRACE(tempresModule, {
 								std::cerr<< "after augmentation" << std::endl;
 								myClauseSet.dump(std::cerr);
@@ -276,7 +276,8 @@ TRACE(loopsearchModule, {
 });
                 if (loopExists)
                 {
-                    TemporalRule::generateResolvents(loopList.begin(), loopList.end(), *i, myClauseSet);
+                    TemporalRule::generateResolvents(loopList.begin(), loopList.end(), *i, myClauseSet,
+                            options.getLoopConclusion());
 TRACE(tempresModule, {
 								std::cerr << "after temporal resolution application " << std::endl;
 								myClauseSet.dump(std::cerr);

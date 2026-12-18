@@ -31,6 +31,7 @@
 #include <string>
 #include "trim/trim.h"
 #include "loop_search/loopsearch.h"
+#include "getopt/options.h"
 
   
 // Note: functions of this class are deliberately not made virtual
@@ -53,15 +54,17 @@ namespace TemporalProver
         //
         // To be defined in a derived class
         static void 
-        preprocess(ClauseSet&);
+        preprocess(ClauseSet&, LoopConclusion);
 
         // given a loop (as a range and EClause, generates temporal 
-        // resolvents and put them into ClauseSet
+        // resolvents and put them into ClauseSet; the last argument
+        // says which ones (see ClassicalRule)
         //
         // To be defined in a derived class
         template<typename IN>
             static void 
-            generateResolvents(IN, IN, const EClause&, ClauseSet&);
+            generateResolvents(IN, IN, const EClause&, ClauseSet&,
+                    LoopConclusion);
 
     protected:
         // generates a new literal with the name generated from literal's name

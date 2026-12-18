@@ -99,6 +99,13 @@ namespace PropositionalProver
                                  current->dump(std::cerr);
                                  std::cerr << std::endl;
                                  });
+            // An empty clause can be pushed from outside (a temporal
+            // resolution conclusion for a loop in true); it has no
+            // leading literal, so it must not reach the inferences.
+            if (current->size() == 0)
+            {
+                return std::make_pair(true, true);
+            }
             // checking whether it is redundand: DISCOUNT algorithm
             unsigned int tmpResult = active.forwardSubsumption(current);
             if (tmpResult)

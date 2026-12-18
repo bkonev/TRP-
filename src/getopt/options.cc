@@ -92,6 +92,32 @@ TRPPPOptions::TRPPPOptions(int argc, char** argv)
 
     myProfile = args_info.profile_flag;
 
+    myLoopConclusion = LoopConclusion::pair;
+    if(args_info.loop_conclusion_given)
+    {
+        const std::string value(args_info.loop_conclusion_arg);
+        if(value == "pair")
+        {
+            myLoopConclusion = LoopConclusion::pair;
+        }
+        else if(value == "single")
+        {
+            myLoopConclusion = LoopConclusion::single;
+        }
+        else if(value == "both")
+        {
+            myLoopConclusion = LoopConclusion::both;
+        }
+        else if(value == "dfk")
+        {
+            myLoopConclusion = LoopConclusion::dfk;
+        }
+        else
+        {
+            reportFailure("Illegal value for the \"loop-conclusion\" option: " + value + "\n");
+        }
+    }
+
     myTimeLimit = 0;
     if(args_info.time_limit_given)
     {

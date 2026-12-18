@@ -1283,6 +1283,18 @@ termination of each call of Loop. Each call of Goal performs at most $|\mathit{R
 calls of Loop, because every call either returns or adds a new state to $\mathit{Good}$.
 \end{proof}
 
+\begin{remark}[The single conclusion with breadth-first loop search]
+\label{rem:singlebfs}
+\Cref{thm:hybrid} also holds when Algorithm~H concludes every loop returned by
+breadth-first search with the single conclusions $\neg w_\ell\lor\ell\lor C$, $C\in L$, in place of
+the pair (option \texttt{--loop-conclusion=single}). Soundness is \cref{lem:single}, because
+each $\neg C$ is a certificate (\cref{cor:bfscert}). For \SAT, in the final quiet round every
+single conclusion holds in $A$. A relevant state $u$ therefore satisfies every $C\in L$, so
+$u\notin H_\ell(A)=W\setminus\{u:u\models\bigwedge L\}$ (\cref{thm:bfs}(3)). Hence
+$\mathit{Rel}_\ell(A)\cap H_\ell(A)=\emptyset$, and Sat-Loop follows from \cref{thm:relevance}(1). If no loop
+was found, $H_\ell(A)=\emptyset$. Termination is unchanged.
+\end{remark}
+
 \begin{remark}[What is not claimed]
 Nothing here says that the goal-directed search is faster. Showing that every relevant
 state reaches $\ell$ may take many calls of Loop on a satisfiable problem; this is why a

@@ -113,8 +113,8 @@ namespace PropositionalProver
     void
     SubsumptionIndex::remove(const PClause& pclause)
     {
-
-        if(pclause->getLeadingLiteral().getAttribute().getType() != Attribute::step_next)
+        // as in insert: the empty clause has no leading literal
+        if((pclause->size() == 0) || (pclause->getLeadingLiteral().getAttribute().getType() != Attribute::step_next))
         {
             return remove(pclause->begin(), pclause->end(), myRoot, pclause);
         }
